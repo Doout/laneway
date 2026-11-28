@@ -270,7 +270,8 @@ EOF
   start_packaged_relay
   start_process "$gateway_ns" "$work_dir/gateway.log" "$work_dir/laneway" node run -config "$work_dir/gateway.toml"
   gateway_pid=$last_pid
-  wait_log "$last_pid" "$work_dir/gateway.log" interface=lane0
+  wait_log "$last_pid" "$work_dir/gateway.log" 'native Rust Laneway agent started'
+  ip -n "$gateway_ns" link show dev lane0 >/dev/null
   printf '%s %s\n' "$location_controller_ip" "$discovery_name" >"$work_dir/managed-node.hosts"
   (umask 077
     ip netns exec "$controller_ns" "$work_dir/laneway" controller enrollment-token issue \
@@ -390,7 +391,8 @@ EOF
     wait_log "$last_pid" "$work_dir/relay.log" listening
   fi
   start_process "$gateway_ns" "$work_dir/gateway.log" "$work_dir/laneway" node run -config "$work_dir/gateway.toml"
-  wait_log "$last_pid" "$work_dir/gateway.log" interface=lane0
+  wait_log "$last_pid" "$work_dir/gateway.log" 'native Rust Laneway agent started'
+  ip -n "$gateway_ns" link show dev lane0 >/dev/null
   before=$("$work_dir/netprobe-inspect" certificate-info -cert "$cert")
   key_hash=$(sha256sum "$key")
   packaged_node_started=true
