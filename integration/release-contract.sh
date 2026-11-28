@@ -9,7 +9,6 @@ dockerignore=$repo_dir/.dockerignore
 gitignore=$repo_dir/.gitignore
 compose_gitignore=$repo_dir/deploy/compose/.gitignore
 dockerfile=$repo_dir/deploy/containers/Dockerfile.rust-relay
-connector_dockerfile=$repo_dir/deploy/containers/Dockerfile.connector
 exit_dockerfile=$repo_dir/deploy/containers/Dockerfile.exit-node
 connector_updater=$repo_dir/deploy/containers/update-connector.sh
 rust_updater_release=$repo_dir/rust/lanewayd/src/signed_release.rs
@@ -269,7 +268,7 @@ fi
   echo "the retired Go workspace still exists" >&2
   exit 1
 }
-for path in "$dockerfile" "$connector_dockerfile" "$exit_dockerfile"; do
+for path in "$dockerfile" "$exit_dockerfile"; do
   require '# syntax=docker/dockerfile:1.9@sha256:' "$path"
   require 'ARG VERSION=dev' "$path"
   if grep -Eq '^FROM .*golang:|^COPY go/' "$path"; then
@@ -321,17 +320,11 @@ done
 for value in 'generated/backups/' 'generated/config/*.toml' 'generated/pki/' 'generated/secrets/' 'generated/lifecycle/' 'generated/recovery/' 'generated/.prepare.*' 'generated/.recovery-backup.*' '!generated/config/*.example'; do
   require_line "$value" "$compose_gitignore"
 done
-require 'FROM scratch AS node-binary' "$connector_dockerfile"
-require 'COPY --from=node-binary /lanewayd-rs /usr/local/bin/lanewayd-rs' "$connector_dockerfile"
-require 'HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=6' "$connector_dockerfile"
-require 'CMD ["/usr/local/bin/lanewayd-rs", "healthcheck", "-unix", "/run/laneway/lanewayd.sock"]' "$connector_dockerfile"
-require 'ENTRYPOINT ["/usr/local/bin/laneway"]' "$connector_dockerfile"
-require 'CMD ["connector", "run"]' "$connector_dockerfile"
-if awk '/^FROM / { runtime = ($2 == "scratch") } runtime { print }' "$connector_dockerfile" |
-  grep -E '^RUN apk|/bin/sh|/sbin/tini|/bin/setpriv' >/dev/null; then
-  echo "scratch Connector image contains an OS package or interactive runtime tool" >&2
-  exit 1
-fi
+require 'FROM scratch AS node-binary' "$exit_dockerfile"
+require 'COPY --from=node-binary /lanewayd-rs /usr/local/bin/lanewayd-rs' "$exit_dockerfile"
+require 'HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=6' "$exit_dockerfile"
+require 'CMD ["/usr/local/bin/lanewayd-rs", "healthcheck", "-unix", "/run/laneway/lanewayd.sock"]' "$exit_dockerfile"
+require 'ENTRYPOINT ["/usr/local/bin/laneway"]' "$exit_dockerfile"
 require 'FROM alpine:3.23@sha256:' "$exit_dockerfile"
 for package in ca-certificates iproute2-minimal nftables procps-ng setpriv tini; do
   if ! grep -E "^[[:space:]]+${package}=[0-9]" "$exit_dockerfile" >/dev/null; then
