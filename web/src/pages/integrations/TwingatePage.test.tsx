@@ -29,6 +29,10 @@ function resourceRow(name: string) {
   return within(screen.getByRole('row', { name: new RegExp(`Select ${name}`) }))
 }
 
+function bridge() {
+  return within(screen.getByRole('region', { name: 'Bridge access' }))
+}
+
 function savedResponse(path: string) {
   if (path === endpoint) return Promise.resolve(saved)
   if (path === endpoint + '/gateway') return Promise.resolve(disabled)
@@ -76,7 +80,7 @@ it('keeps the last loaded page visible during a pagination failure and retries t
   expect(screen.getByText('1 selected')).toBeVisible()
 })
 
-it('enables, reconnects to, edits, and removes SSH access from the resource row', async () => {
+it('creates, reconnects to, edits, and removes SSH access from the bridge workspace', async () => {
   let gateway: { state: string; gateway_id: string | null } = disabled
   let rejected = false
   request.mockImplementation((path, options) => {
@@ -108,10 +112,11 @@ it('enables, reconnects to, edits, and removes SSH access from the resource row'
 
   const mounted = render(<MemoryRouter><TwingatePage /></MemoryRouter>)
   expect(await screen.findByRole('columnheader', { name: 'Laneway access' })).toBeVisible()
-  expect(screen.getByRole('heading', { name: 'Twingate bridge' })).toBeVisible()
-  fireEvent.click(await screen.findByRole('button', { name: 'Set up bridge' }))
-  expect(screen.getByText('Choose Set up SSH access on the resource you want to connect.')).toHaveFocus()
-  fireEvent.click(await resourceRow('Registry').findByRole('button', { name: 'Set up SSH access for Registry' }))
+  fireEvent.click(await bridge().findByRole('button', { name: 'Set up bridge' }))
+  expect(bridge().getByRole('heading', { name: 'Choose a Twingate resource' })).toHaveFocus()
+  const resourceChoice = await bridge().findByLabelText('Twingate resource')
+  expect(within(resourceChoice).getAllByRole('option')).toHaveLength(2)
+  fireEvent.change(resourceChoice, { target: { value: resource.id } })
   expect(resourceRow('Cluster').getByText('No bridge access')).toBeVisible()
   expect(resourceRow('Global network').getByText('No bridge access')).toBeVisible()
   expect(resourceRow('Cluster').queryByRole('button', { name: /set up SSH access/i })).not.toBeInTheDocument()
@@ -136,14 +141,12 @@ it('enables, reconnects to, edits, and removes SSH access from the resource row'
   const registry = resourceRow('Registry')
   expect(await registry.findByText(/Dev machine/)).toBeVisible()
   expect(registry.getByText(/Lab network/)).toBeVisible()
-  const instructions = registry.getByText('Connection instructions')
-  expect(registry.getByText(sshCommand)).not.toBeVisible()
-  fireEvent.click(instructions)
-  expect(registry.getByText(sshCommand)).toBeVisible()
-  expect(registry.getByText(/rootless/i)).toBeVisible()
+  expect(await bridge().findByText(sshCommand)).toBeVisible()
+  expect(bridge().getByText('Using a rootless client?')).toBeVisible()
+  expect(bridge().getByText('10.0.0.1:2222')).toBeVisible()
   expect(resourceRow('Cluster').queryByText(sshCommand)).not.toBeInTheDocument()
 
-  fireEvent.click(registry.getByRole('button', { name: 'Edit access' }))
+  fireEvent.click(bridge().getByRole('button', { name: 'Edit access' }))
   await screen.findByRole('option', { name: 'Owner machine (100.64.0.4)' })
   expect(screen.getByLabelText('Permitted client')).toHaveValue(config.client_node_id)
   fireEvent.change(screen.getByLabelText('Permitted client'), { target: { value: 'owner' } })
@@ -152,11 +155,11 @@ it('enables, reconnects to, edits, and removes SSH access from the resource row'
   expect(request).toHaveBeenCalledWith(endpoint + '/gateway', {
     method: 'PUT', body: { ...config, client_node_id: 'owner' }, ifMatch: '"gateway-1:dev"',
   })
-  fireEvent.click(registry.getByRole('button', { name: 'Remove access' }))
+  fireEvent.click(bridge().getByRole('button', { name: 'Remove bridge' }))
   expect(request.mock.calls.some(([, options]) => options?.method === 'DELETE')).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Confirm removal' }))
   expect(await registry.findByRole('button', { name: 'Set up SSH access for Registry' })).toBeVisible()
-  expect(registry.queryByText('Connection instructions')).not.toBeInTheDocument()
+  expect(bridge().queryByText(sshCommand)).not.toBeInTheDocument()
   expect(request).toHaveBeenCalledWith(endpoint + '/gateway', { method: 'DELETE', body: undefined, ifMatch: '"gateway-1"' })
 })
 
@@ -172,10 +175,31 @@ it('guides bridge setup across pages with no eligible resources', async () => {
   render(<MemoryRouter><TwingatePage /></MemoryRouter>)
 
   fireEvent.click(await screen.findByRole('button', { name: 'Set up bridge' }))
-  expect(await screen.findByText('No eligible resources on this page. Check the next page.')).toBeVisible()
+  expect(await bridge().findByText(/No eligible destinations on this page/)).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
-  expect(await screen.findByText(/add or enable a Twingate Network resource for one private IPv4 host/)).toBeVisible()
+  await waitFor(() => expect(bridge().getByText('Page 2')).toBeVisible())
+  expect(bridge().getByText(/active Twingate Network resource for a single private IPv4 host/)).toBeVisible()
   expect(screen.queryByRole('button', { name: /Set up SSH access/ })).not.toBeInTheDocument()
+})
+
+it('verifies the saved resource on another page while leaving the displayed inventory in place', async () => {
+  request.mockImplementation((path) => {
+    if (path === endpoint + '/gateway') return Promise.resolve(ready)
+    if (path === endpoint + '/resources') return Promise.resolve({ ...result, resources: [
+      { ...resource, id: 'two', name: 'Analytics' },
+    ] })
+    if (path === endpoint + '/resources?after=cursor') return Promise.resolve({ ...result, next_cursor: null })
+    if (path === '/v1/admin/networks/lab/nodes?limit=1000') return Promise.resolve({ nodes: [devClient] })
+    return savedResponse(path)
+  })
+  render(<MemoryRouter><TwingatePage /></MemoryRouter>)
+
+  await screen.findByRole('region', { name: 'Bridge access' })
+  expect(await bridge().findByText(sshCommand)).toBeVisible()
+  expect(bridge().getByText('Registry')).toBeVisible()
+  expect(screen.getByRole('checkbox', { name: 'Select Analytics' })).toBeVisible()
+  expect(screen.queryByRole('checkbox', { name: 'Select Registry' })).not.toBeInTheDocument()
+  expect(screen.getByText('Page 1')).toBeVisible()
 })
 
 it('withdraws previously displayed instructions when bridge health becomes unknown', async () => {
@@ -190,15 +214,14 @@ it('withdraws previously displayed instructions when bridge health becomes unkno
 
   await screen.findByRole('checkbox', { name: 'Select Registry' })
   const registry = resourceRow('Registry')
-  fireEvent.click(await registry.findByText('Connection instructions'))
-  expect(registry.getByText(sshCommand)).toBeVisible()
+  expect(await bridge().findByText(sshCommand)).toBeVisible()
   statusUnavailable = true
   fireEvent.click(screen.getByRole('button', { name: 'Refresh resources' }))
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Bridge status service unavailable')
   expect(registry.getByText('Access unknown')).toBeVisible()
   expect(registry.queryByRole('button', { name: /set up SSH access/i })).not.toBeInTheDocument()
-  expect(registry.queryByText('Connection instructions')).not.toBeInTheDocument()
+  expect(bridge().queryByText(sshCommand)).not.toBeInTheDocument()
 })
 
 it.each([
@@ -216,7 +239,6 @@ it.each([
   await screen.findByRole('checkbox', { name: 'Select Registry' })
   const registry = resourceRow('Registry')
   expect(await registry.findByText(/Dev machine/)).toBeVisible()
-  expect(registry.getByText('SSH access unavailable')).toBeVisible()
-  expect(registry.queryByText('Connection instructions')).not.toBeInTheDocument()
-  expect(registry.queryByText(sshCommand)).not.toBeInTheDocument()
+  expect(bridge().getByText('Dev machine')).toBeVisible()
+  expect(bridge().queryByText(sshCommand)).not.toBeInTheDocument()
 })
