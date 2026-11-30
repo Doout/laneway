@@ -198,6 +198,7 @@ function GatewayClientForm({ config, disabled, onCancel, onSave }: {
 export function TwingateGateway() {
   const { inventory, request } = useControlPlane()
   const [status, setStatus] = useState<GatewayStatus>()
+  const [choosingResource, setChoosingResource] = useState(false)
   const [resource, setResource] = useState<TwingateResource>()
   const [statusError, setStatusError] = useState('')
   const [writeError, setWriteError] = useState('')
@@ -314,7 +315,12 @@ export function TwingateGateway() {
 
   return <>
     <TwingateResources renderAccess={resourceAccess} onRefresh={() => setRefresh((current) => current + 1)}
-      onSetupGateway={canSetUp ? (next) => { setWriteError(''); setResource(next) } : undefined} />
+      choosingGatewayResource={canSetUp && choosingResource}
+      onSetupGateway={canSetUp ? (next) => {
+        setChoosingResource(false)
+        setWriteError('')
+        setResource(next)
+      } : undefined} />
 
     {((state === 'disabled' && resource) || (editing && config)) && <section className="twingate-gateway" aria-labelledby="twingate-access-title">
       <header className="twingate-gateway__header"><h2 id="twingate-access-title" ref={formHeading} tabIndex={-1}>
@@ -348,9 +354,16 @@ export function TwingateGateway() {
       {state === 'ready' && !statusError && status?.runtime_available && <p className="twingate-gateway__description twingate-gateway__hint">
         Connector online. The bridge reached the configured TCP port on its latest check.
       </p>}
-      {state === 'disabled' && !statusError && <p className="twingate-gateway__description twingate-gateway__hint">
-        {status?.runtime_available ? 'Set up SSH access on an eligible resource below.' : 'The bridge worker is unavailable on this controller.'}
-      </p>}
+      {state === 'disabled' && !statusError && (status?.runtime_available
+        ? !resource && <div className="twingate-bridge-maintenance">
+          <Button variant="primary" disabled={!canSetUp} aria-expanded={choosingResource}
+            aria-controls={choosingResource ? 'twingate-gateway-resource-choice' : undefined}
+            onClick={() => {
+              setChoosingResource(true)
+              document.getElementById('twingate-gateway-resource-choice')?.focus()
+            }}>Set up bridge</Button>
+        </div>
+        : <p className="twingate-gateway__description twingate-gateway__hint">The bridge worker is unavailable on this controller.</p>)}
       {active && <div className="twingate-bridge-maintenance">
         {detail && <Callout tone={state === 'degraded' ? 'warning' : 'neutral'}>{detail}</Callout>}
         {state === 'degraded' && config && status.runtime_available && <Button disabled={controlsDisabled}
