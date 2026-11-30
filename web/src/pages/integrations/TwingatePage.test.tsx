@@ -109,6 +109,8 @@ it('enables, reconnects to, edits, and removes SSH access from the resource row'
   const mounted = render(<MemoryRouter><TwingatePage /></MemoryRouter>)
   expect(await screen.findByRole('columnheader', { name: 'Laneway access' })).toBeVisible()
   expect(screen.getByRole('heading', { name: 'Twingate bridge' })).toBeVisible()
+  fireEvent.click(await screen.findByRole('button', { name: 'Set up bridge' }))
+  expect(screen.getByText('Choose Set up SSH access on the resource you want to connect.')).toHaveFocus()
   fireEvent.click(await resourceRow('Registry').findByRole('button', { name: 'Set up SSH access for Registry' }))
   expect(resourceRow('Cluster').getByText('No bridge access')).toBeVisible()
   expect(resourceRow('Global network').getByText('No bridge access')).toBeVisible()
@@ -156,6 +158,24 @@ it('enables, reconnects to, edits, and removes SSH access from the resource row'
   expect(await registry.findByRole('button', { name: 'Set up SSH access for Registry' })).toBeVisible()
   expect(registry.queryByText('Connection instructions')).not.toBeInTheDocument()
   expect(request).toHaveBeenCalledWith(endpoint + '/gateway', { method: 'DELETE', body: undefined, ifMatch: '"gateway-1"' })
+})
+
+it('guides bridge setup across pages with no eligible resources', async () => {
+  const subnet = { ...resource, address: { value: '10.0.0.0/24' } }
+  request.mockImplementation((path) => {
+    if (path === endpoint + '/resources') return Promise.resolve({ ...result, resources: [subnet] })
+    if (path === endpoint + '/resources?after=cursor') {
+      return Promise.resolve({ ...result, resources: [{ ...subnet, active: false }], next_cursor: null })
+    }
+    return savedResponse(path)
+  })
+  render(<MemoryRouter><TwingatePage /></MemoryRouter>)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Set up bridge' }))
+  expect(await screen.findByText('No eligible resources on this page. Check the next page.')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+  expect(await screen.findByText(/add or enable a Twingate Network resource for one private IPv4 host/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: /Set up SSH access/ })).not.toBeInTheDocument()
 })
 
 it('withdraws previously displayed instructions when bridge health becomes unknown', async () => {

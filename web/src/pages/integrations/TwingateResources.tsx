@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Check, ChevronLeft, ChevronRight, Copy, RefreshCw } from 'lucide-react'
 import { Button, Callout, DataTable, Status, type DataColumn } from '../../components/ui'
@@ -55,12 +55,18 @@ function resourceError(failure: unknown) {
   return failure instanceof Error ? failure.message : 'Twingate resources could not be loaded.'
 }
 
-export function TwingateResources({ onSetupGateway, renderAccess, onRefresh }: {
+export function TwingateResources({ choosingGatewayResource, onSetupGateway, renderAccess, onRefresh }: {
+  choosingGatewayResource: boolean
   renderAccess: (resource: TwingateResource) => ReactNode
   onSetupGateway?: (resource: TwingateResource) => void
   onRefresh: () => void
 }) {
   const { request } = useControlPlane()
+  const gatewayResourceChoice = useRef<HTMLParagraphElement>(null)
+
+  useEffect(() => {
+    if (choosingGatewayResource) gatewayResourceChoice.current?.focus()
+  }, [choosingGatewayResource])
   const [page, setPage] = useState<(ResourcePage & { cursors: Array<string | null> })>()
   const [cursors, setCursors] = useState<Array<string | null>>([null])
   const [refresh, setRefresh] = useState(0)
@@ -158,6 +164,13 @@ export function TwingateResources({ onSetupGateway, renderAccess, onRefresh }: {
         onRefresh()
       }}><RefreshCw size={14} aria-hidden="true" />Refresh</Button>
     </header>
+    {choosingGatewayResource && <p id="twingate-gateway-resource-choice" ref={gatewayResourceChoice}
+      tabIndex={-1} className="twingate-inventory__message">
+      {pending || error ? 'Load the resources to choose a bridge destination.' :
+        page?.resources.some(supportsSshGateway) ? 'Choose Set up SSH access on the resource you want to connect.' :
+        page?.next_cursor ? 'No eligible resources on this page. Check the next page.' :
+        'To set up the bridge, add or enable a Twingate Network resource for one private IPv4 host that allows the SSH TCP port.'}
+    </p>}
     {pending && <p className="twingate-inventory__message" role="status">{page ? 'Updating resources…' : 'Loading Twingate resources…'}</p>}
     {error && <div className="twingate-feedback" role="alert">
       <Callout tone="danger">{error}{page && <div>Showing the last loaded results from page {page.cursors.length}.</div>}</Callout>
