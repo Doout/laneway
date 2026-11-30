@@ -367,6 +367,9 @@ test('compiled live Twingate inventory keeps resource details readable and keybo
   await signIn(page)
   await page.getByRole('link', { name: 'Infrastructure', exact: true }).click()
   await page.getByRole('link', { name: /Twingate/ }).click()
+  const bridge = page.getByRole('region', { name: 'Bridge access' })
+  await expect(bridge.getByText('Worker unavailable', { exact: true })).toBeVisible()
+  await expect(bridge.getByRole('button', { name: 'Check bridge status' })).toBeVisible()
   const inventory = page.getByRole('region', { name: 'Resources', exact: true })
   const checkbox = inventory.getByRole('checkbox', { name: `Select ${name}` })
   const row = inventory.getByRole('row').filter({ hasText: name })
@@ -406,7 +409,8 @@ test('compiled live Twingate inventory keeps resource details readable and keybo
       }, values)
       const context = `${theme} at ${width}px`
       expect(Object.keys(details.bounds).sort(), context).toEqual([...values].sort())
-      if (width === 390) expect(details.firstRowOffset, context).toBeLessThan(300)
+      const bridgeBounds = await bridge.boundingBox()
+      expect(bridgeBounds?.y, context).toBeLessThan(details.firstRowOffset)
       expect(details.clipped, context).toEqual([])
       expect(details.pageWidth, context).toBeLessThanOrEqual(width)
       for (const [first, second] of [[name, 'Kubernetes'], [address, alias], [tcp, udp], [udp, 'ICMP']]) {
@@ -422,6 +426,69 @@ test('compiled live Twingate inventory keeps resource details readable and keybo
       await expect(inventory.getByText('0 selected', { exact: true })).toBeVisible()
     }
   }
+})
+
+test('compiled live Twingate provisions and displays access from the bridge workspace', async ({ page }) => {
+  test.skip(expectedMode !== 'live', 'Live artifact contract')
+  const resourceId = 'maintenance-host'
+  const nodeId = '4'.repeat(32)
+  const destination = '10.84.6.21'
+  const gatewayStatus = {
+    state: 'disabled', gateway_id: null as string | null, network_id: null as string | null,
+    client_node_id: null as string | null, resource_id: null as string | null,
+    destination: null as string | null, tcp_port: null as number | null, runtime_available: true, detail: null,
+  }
+  await mockManagementApi(page, [{ ...controllerNetwork, name: 'Operations' }], [], { name: 'Operations laptop' })
+  await page.route('**/v1/admin/integrations/twingate', (route) =>
+    route.fulfill({ headers: sessionHeaders(), json: { tenant: 'field-ops', verified_at_unix_seconds: Math.floor(Date.now() / 1000) } }))
+  await page.route('**/v1/admin/integrations/twingate/gateway', (route) => {
+    if (route.request().method() === 'PUT') {
+      expect(route.request().postDataJSON()).toEqual({
+        network_id: networkId, client_node_id: nodeId, resource_id: resourceId, tcp_port: 2222,
+      })
+      Object.assign(gatewayStatus, {
+        state: 'ready', gateway_id: 'bridge', network_id: networkId, client_node_id: nodeId,
+        resource_id: resourceId, destination, tcp_port: 2222,
+      })
+    }
+    return route.fulfill({ headers: sessionHeaders(), json: gatewayStatus })
+  })
+  await page.route('**/v1/admin/integrations/twingate/resources', (route) => route.fulfill({
+    headers: sessionHeaders(),
+    json: {
+      total_count: 2, next_cursor: null,
+      resources: [
+        {
+          id: resourceId, name: 'Maintenance host', alias: null, kind: 'NetworkResource', active: true,
+          address: { value: destination }, remote_network: { name: 'Plant network' },
+          protocols: { tcp: { policy: 'RESTRICTED', ports: [{ start: 2222, end: 2222 }] }, udp: { policy: 'RESTRICTED', ports: [] }, allow_icmp: false },
+        },
+        {
+          id: 'engineering', name: 'Engineering subnet', alias: null, kind: 'NetworkResource', active: true,
+          address: { value: '10.84.12.0/24' }, remote_network: { name: 'Plant network' },
+          protocols: { tcp: { policy: 'ALLOW_ALL', ports: [] }, udp: { policy: 'ALLOW_ALL', ports: [] }, allow_icmp: false },
+        },
+      ],
+    },
+  }))
+
+  await signIn(page)
+  await page.getByRole('link', { name: 'Infrastructure', exact: true }).click()
+  await page.getByRole('link', { name: /Twingate/ }).click()
+  const bridge = page.getByRole('region', { name: 'Bridge access' })
+  await bridge.getByRole('button', { name: 'Set up bridge' }).click()
+  const choices = bridge.getByLabel('Twingate resource')
+  await expect(choices.getByRole('option')).toHaveCount(2)
+  await choices.selectOption(resourceId)
+  await expect(bridge.getByLabel('SSH port')).toHaveValue('2222')
+  await expect(bridge.getByLabel('Permitted client')).toHaveValue(nodeId)
+  await bridge.getByRole('button', { name: 'Enable access' }).click()
+  await expect(bridge.getByText('ssh -p 2222 USERNAME@' + destination)).toBeVisible()
+  await expect(bridge.getByText('Operations laptop')).toBeVisible()
+  await expect(bridge.getByText('Online', { exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 920 })
+  await expect(bridge.getByRole('button', { name: 'Copy command' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
 
 test('a two-tab logout wins over a racing session rotation', async ({ context }) => {

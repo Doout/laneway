@@ -67,10 +67,85 @@
 .twingate-gateway__header, .twingate-inventory__header, .twingate-inventory__footer { justify-content: space-between; }
 .twingate-gateway__header { flex-wrap: wrap; }
 .twingate-gateway__description { margin: 0; color: var(--muted); font-size: .85rem; }
-.twingate-gateway__hint { margin-top: -8px; padding: 0 16px 12px; }
-.twingate-bridge-maintenance { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 12px; }
-.twingate-confirm-removal { padding: 16px; }
-.twingate-confirm-removal h2 { margin: 0; font-size: 1rem; }
+.twingate-bridge-maintenance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 14px;
+}
+.twingate-bridge-maintenance .twingate-gateway__description { flex: 1 1 15rem; }
+.twingate-bridge-body { padding: 0 16px 14px; }
+.twingate-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.twingate-route__end {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.twingate-route__end > svg { flex: none; margin-top: 2px; }
+.twingate-route__end > div { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.twingate-route__end small, .twingate-route__arrow { color: var(--muted); }
+.twingate-route__end code { white-space: normal; }
+.twingate-connect {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.twingate-page .twingate-connect h3, .twingate-page .twingate-form-title,
+.twingate-page .twingate-picker h3, .twingate-page .twingate-confirm-removal h3 {
+  margin: 0;
+  font-size: .9rem;
+  line-height: 1.4;
+}
+.twingate-connect p, .twingate-picker p { margin: 0; color: var(--muted); font-size: .85rem; }
+.twingate-command {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 6px 8px 6px 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.twingate-command code { white-space: normal; overflow-wrap: anywhere; }
+.twingate-picker, .twingate-confirm-removal {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+}
+.twingate-picker > .button { justify-self: start; }
+.twingate-picker .button-row { flex-wrap: wrap; }
+.twingate-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 16px 10px;
+}
+.twingate-config-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 54rem;
+}
+.twingate-config-fields select { min-width: 0; text-overflow: ellipsis; }
+.twingate-confirm-removal p { margin: 0; }
+.twingate-page .twingate-bridge-body .twingate-feedback { padding: 12px 0 0; flex-wrap: wrap; }
+
 .twingate-resource-access { display: grid; justify-items: start; gap: 4px; }
 .twingate-access-muted, .twingate-resource-access small { color: var(--muted); }
 .twingate-resource-access .button { min-height: 28px; padding: 3px 7px; white-space: normal; }
@@ -172,8 +247,12 @@
   .twingate-settings__icon { display: block; }
   .twingate-settings span, .twingate-settings__chevron { display: none; }
   .twingate-gateway, .twingate-inventory { margin-top: 10px; }
-  .twingate-gateway__header { padding: 8px 12px; }
-  .twingate-gateway__hint { margin-top: 0; padding: 0 12px 8px; }
+  .twingate-gateway__header { padding: 10px 12px; }
+  .twingate-bridge-body, .twingate-bridge-maintenance { padding-inline: 12px; }
+  .twingate-config-fields, .twingate-route { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .twingate-route__arrow { transform: rotate(90deg); margin-inline-start: 14px; }
+  .twingate-bridge-maintenance .button { min-height: 44px; }
+  .twingate-page .twingate-command .button { margin-inline-start: auto; }
   .twingate-resource-access .button, .twingate-instructions summary { min-height: 44px; align-content: center; }
   .twingate-inventory__header { padding: 4px 12px; }
   .twingate-inventory__header .button { min-height: 44px; }

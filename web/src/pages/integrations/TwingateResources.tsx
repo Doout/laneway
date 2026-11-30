@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Check, ChevronLeft, ChevronRight, Copy, RefreshCw } from 'lucide-react'
 import { Button, Callout, DataTable, Status, type DataColumn } from '../../components/ui'
@@ -18,14 +18,14 @@ export type TwingateResource = {
   protocols: { tcp: Protocol; udp: Protocol; allow_icmp: boolean }
 }
 
-type ResourcePage = { resources: TwingateResource[]; total_count: number; next_cursor: string | null }
+export type ResourcePage = { resources: TwingateResource[]; total_count: number; next_cursor: string | null }
 
 export function allowsSshPort({ protocols: { tcp } }: TwingateResource, port: number) {
   return Number.isInteger(port) && port >= 1 && port <= 65535 &&
     (tcp.policy === 'ALLOW_ALL' || (tcp.policy === 'RESTRICTED' && tcp.ports.some(({ start, end }) => port >= start && port <= end)))
 }
 
-function supportsSshGateway(resource: TwingateResource) {
+export function supportsSshGateway(resource: TwingateResource) {
   const address = resource.address.value.replace(/\/32$/, '')
   if (!/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(address)) return false
   const octets = address.split('.').map(Number)
@@ -55,32 +55,25 @@ function resourceError(failure: unknown) {
   return failure instanceof Error ? failure.message : 'Twingate resources could not be loaded.'
 }
 
-export function TwingateResources({ choosingGatewayResource, onSetupGateway, renderAccess, onRefresh }: {
-  choosingGatewayResource: boolean
-  renderAccess: (resource: TwingateResource) => ReactNode
-  onSetupGateway?: (resource: TwingateResource) => void
-  onRefresh: () => void
-}) {
+export function useTwingateResources() {
   const { request } = useControlPlane()
-  const gatewayResourceChoice = useRef<HTMLParagraphElement>(null)
-
-  useEffect(() => {
-    if (choosingGatewayResource) gatewayResourceChoice.current?.focus()
-  }, [choosingGatewayResource])
   const [page, setPage] = useState<(ResourcePage & { cursors: Array<string | null> })>()
+  const [firstPage, setFirstPage] = useState<ResourcePage>()
   const [cursors, setCursors] = useState<Array<string | null>>([null])
   const [refresh, setRefresh] = useState(0)
   const [pending, setPending] = useState(true)
   const [error, setError] = useState('')
-  const [selected, setSelected] = useState<Map<string, string>>(() => new Map())
-  const [copyFeedback, setCopyFeedback] = useState('')
   const cursor = cursors.at(-1)
 
   useEffect(() => {
     const controller = new AbortController()
     const query = cursor ? `?after=${encodeURIComponent(cursor)}` : ''
     void request<ResourcePage>(`/v1/admin/integrations/twingate/resources${query}`, { signal: controller.signal })
-      .then((result) => { if (!controller.signal.aborted) setPage({ ...result, cursors }) })
+      .then((result) => {
+        if (controller.signal.aborted) return
+        if (cursor === null) setFirstPage(result)
+        setPage({ ...result, cursors })
+      })
       .catch((failure: unknown) => { if (!controller.signal.aborted) setError(resourceError(failure)) })
       .finally(() => { if (!controller.signal.aborted) setPending(false) })
     return () => controller.abort()
@@ -92,6 +85,32 @@ export function TwingateResources({ choosingGatewayResource, onSetupGateway, ren
     setCursors(next)
     setRefresh((current) => current + 1)
   }
+
+  return { page, firstPage, cursors, pending, error, navigate }
+}
+
+type ResourceInventory = ReturnType<typeof useTwingateResources>
+
+export function ResourcePagination({ inventory }: { inventory: ResourceInventory }) {
+  const { page, cursors, pending, error, navigate } = inventory
+  if (!page || (!page.next_cursor && page.cursors.length === 1)) return null
+  return <div className="twingate-pagination">
+    <span>Page {page.cursors.length}</span>
+    {page.cursors.length > 1 && <Button aria-label="Previous page" disabled={pending} onClick={() => navigate(cursors.slice(0, -1))}><ChevronLeft size={16} aria-hidden="true" /></Button>}
+    {!error && page.next_cursor && <Button aria-label="Next page" disabled={pending} onClick={() => navigate([...cursors, page.next_cursor])}><ChevronRight size={16} aria-hidden="true" /></Button>}
+  </div>
+}
+
+export function TwingateResources({ inventory, onSetupGateway, renderAccess, onRefresh, showPagination = true }: {
+  inventory: ResourceInventory
+  renderAccess: (resource: TwingateResource) => ReactNode
+  onSetupGateway?: (resource: TwingateResource) => void
+  onRefresh: () => void
+  showPagination?: boolean
+}) {
+  const { page, cursors, pending, error, navigate } = inventory
+  const [selected, setSelected] = useState<Map<string, string>>(() => new Map())
+  const [copyFeedback, setCopyFeedback] = useState('')
 
   function toggle(resource: TwingateResource, checked: boolean) {
     setCopyFeedback('')
@@ -164,13 +183,6 @@ export function TwingateResources({ choosingGatewayResource, onSetupGateway, ren
         onRefresh()
       }}><RefreshCw size={14} aria-hidden="true" />Refresh</Button>
     </header>
-    {choosingGatewayResource && <p id="twingate-gateway-resource-choice" ref={gatewayResourceChoice}
-      tabIndex={-1} className="twingate-inventory__message">
-      {pending || error ? 'Load the resources to choose a bridge destination.' :
-        page?.resources.some(supportsSshGateway) ? 'Choose Set up SSH access on the resource you want to connect.' :
-        page?.next_cursor ? 'No eligible resources on this page. Check the next page.' :
-        'To set up the bridge, add or enable a Twingate Network resource for one private IPv4 host that allows the SSH TCP port.'}
-    </p>}
     {pending && <p className="twingate-inventory__message" role="status">{page ? 'Updating resources…' : 'Loading Twingate resources…'}</p>}
     {error && <div className="twingate-feedback" role="alert">
       <Callout tone="danger">{error}{page && <div>Showing the last loaded results from page {page.cursors.length}.</div>}</Callout>
@@ -184,11 +196,7 @@ export function TwingateResources({ choosingGatewayResource, onSetupGateway, ren
           {selected.size > 0 && <Button variant="quiet" onClick={() => void copySelection()} aria-label={`Copy ${selected.size} selected`}><Copy size={14} aria-hidden="true" />Copy names</Button>}
           {copyFeedback && <span role="status">{copyFeedback}</span>}
         </div>
-        <div className="twingate-pagination">
-          <span>Page {page.cursors.length}</span>
-          {page.cursors.length > 1 && <Button aria-label="Previous page" disabled={pending} onClick={() => navigate(page.cursors.slice(0, -1))}><ChevronLeft size={16} aria-hidden="true" /></Button>}
-          {!error && page.next_cursor && <Button aria-label="Next page" disabled={pending} onClick={() => navigate([...page.cursors, page.next_cursor])}><ChevronRight size={16} aria-hidden="true" /></Button>}
-        </div>
+        {showPagination && <ResourcePagination inventory={inventory} />}
       </footer>
     </>}
   </section>
