@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PairingPanel: View {
   @ObservedObject var model: Connection
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var step: Int { model.invitation != nil ? 3 : model.copied ? 2 : 1 }
 
   var body: some View {
@@ -31,6 +32,7 @@ struct PairingPanel: View {
       }
     }
     .padding(20)
+    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: step)
   }
 
   private func paste() {
