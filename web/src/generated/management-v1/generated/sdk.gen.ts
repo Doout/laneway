@@ -3,8 +3,8 @@
 import { type InternalTransport as Client, type Options as Options2, type RequestResult, type TDataShape } from '../transport';
 import * as z from 'zod';
 
-import type { AddAccessTeamMemberData, AddAccessTeamMemberErrors, AddAccessTeamMemberResponses, ApproveApplicationAuthorizationData, ApproveApplicationAuthorizationErrors, ApproveApplicationAuthorizationResponses, ApproveApplicationRegistrationData, ApproveApplicationRegistrationErrors, ApproveApplicationRegistrationResponses, ApproveRouteData, ApproveRouteErrors, ApproveRouteResponses, AssignRouteData, AssignRouteErrors, AssignRouteResponses, BootstrapAdministratorData, BootstrapAdministratorErrors, BootstrapAdministratorResponses, CancelApplicationAuthorizationData, CancelApplicationAuthorizationErrors, CancelApplicationAuthorizationResponses, CancelApplicationRegistrationData, CancelApplicationRegistrationErrors, CancelApplicationRegistrationResponses, ClearNodeLocationData, ClearNodeLocationErrors, ClearNodeLocationResponses, CreateAdministratorData, CreateAdministratorErrors, CreateAdministratorResponses, CreateBootstrapBundleData, CreateBootstrapBundleErrors, CreateBootstrapBundleResponses, CreateNetworkAccessGrantData, CreateNetworkAccessGrantErrors, CreateNetworkAccessGrantResponses, CreateNetworkAccessResourceData, CreateNetworkAccessResourceErrors, CreateNetworkAccessResourceResponses, CreateNetworkAccessServiceData, CreateNetworkAccessServiceErrors, CreateNetworkAccessServiceResponses, CreateNetworkAccessTeamData, CreateNetworkAccessTeamErrors, CreateNetworkAccessTeamResponses, CreateNetworkAccessUserData, CreateNetworkAccessUserErrors, CreateNetworkAccessUserResponses, CreateNetworkAclRuleData, CreateNetworkAclRuleErrors, CreateNetworkAclRuleResponses, CreateNetworkData, CreateNetworkErrors, CreateNetworkResourceAccessGrantData, CreateNetworkResourceAccessGrantErrors, CreateNetworkResourceAccessGrantResponses, CreateNetworkResponses, CreateNodeInstallerData, CreateNodeInstallerErrors, CreateNodeInstallerResponses, CreateServicePrincipalData, CreateServicePrincipalErrors, CreateServicePrincipalResponses, DeleteAccessGrantData, DeleteAccessGrantErrors, DeleteAccessGrantResponses, DeleteAccessResourceGrantData, DeleteAccessResourceGrantErrors, DeleteAccessResourceGrantResponses, DeleteAclRuleData, DeleteAclRuleErrors, DeleteAclRuleResponses, DeleteRegisteredApplicationData, DeleteRegisteredApplicationErrors, DeleteRegisteredApplicationResponses, DisableRegisteredApplicationData, DisableRegisteredApplicationErrors, DisableRegisteredApplicationResponses, DisableRelayData, DisableRelayErrors, DisableRelayResponses, DisableServicePrincipalData, DisableServicePrincipalErrors, DisableServicePrincipalResponses, GetAdministratorAuthStateData, GetAdministratorAuthStateErrors, GetAdministratorAuthStateResponses, GetAdministratorData, GetAdministratorErrors, GetAdministratorResponses, GetAdministratorSessionData, GetAdministratorSessionErrors, GetAdministratorSessionResponses, GetApplicationRegistrationRequestData, GetApplicationRegistrationRequestErrors, GetApplicationRegistrationRequestResponses, GetNetworkAccessInventoryData, GetNetworkAccessInventoryErrors, GetNetworkAccessInventoryResponses, GetNetworkData, GetNetworkErrors, GetNetworkResponses, GetRegisteredApplicationData, GetRegisteredApplicationErrors, GetRegisteredApplicationResponses, IssueEnrollmentTokenData, IssueEnrollmentTokenErrors, IssueEnrollmentTokenResponses, IssueServiceAccessTokenData, IssueServiceAccessTokenErrors, IssueServiceAccessTokenResponses, ListAdministratorsData, ListAdministratorsErrors, ListAdministratorSessionsData, ListAdministratorSessionsErrors, ListAdministratorSessionsResponses, ListAdministratorsResponses, ListApplicationInstallationsData, ListApplicationInstallationsErrors, ListApplicationInstallationsResponses, ListGlobalAuditEventsData, ListGlobalAuditEventsErrors, ListGlobalAuditEventsResponses, ListNetworkAclRulesData, ListNetworkAclRulesErrors, ListNetworkAclRulesResponses, ListNetworkAuditEventsData, ListNetworkAuditEventsErrors, ListNetworkAuditEventsResponses, ListNetworkCertificatesData, ListNetworkCertificatesErrors, ListNetworkCertificatesResponses, ListNetworkEndpointStatusesData, ListNetworkEndpointStatusesErrors, ListNetworkEndpointStatusesResponses, ListNetworkNodeLocationsData, ListNetworkNodeLocationsErrors, ListNetworkNodeLocationsResponses, ListNetworkNodesData, ListNetworkNodesErrors, ListNetworkNodesResponses, ListNetworkRelaysData, ListNetworkRelaysErrors, ListNetworkRelaysResponses, ListNetworkRoutesData, ListNetworkRoutesErrors, ListNetworkRoutesResponses, ListNetworksData, ListNetworksErrors, ListNetworksResponses, ListRegisteredApplicationsData, ListRegisteredApplicationsErrors, ListRegisteredApplicationsResponses, ListServiceAccessTokensData, ListServiceAccessTokensErrors, ListServiceAccessTokensResponses, ListServicePrincipalsData, ListServicePrincipalsErrors, ListServicePrincipalsResponses, LoginAdministratorData, LoginAdministratorErrors, LoginAdministratorResponses, LogoutAdministratorData, LogoutAdministratorErrors, LogoutAdministratorResponses, PageGlobalAuditEventsData, PageGlobalAuditEventsErrors, PageGlobalAuditEventsResponses, PageNetworkAuditEventsData, PageNetworkAuditEventsErrors, PageNetworkAuditEventsResponses, RecoverAdministratorData, RecoverAdministratorErrors, RecoverAdministratorResponses, RegisterNetworkRelayData, RegisterNetworkRelayErrors, RegisterNetworkRelayResponses, RemoveAccessTeamMemberData, RemoveAccessTeamMemberErrors, RemoveAccessTeamMemberResponses, ReplaceAdministratorPasswordData, ReplaceAdministratorPasswordErrors, ReplaceAdministratorPasswordResponses, RevokeAdministratorSessionData, RevokeAdministratorSessionErrors, RevokeAdministratorSessionResponses, RevokeApplicationInstallationData, RevokeApplicationInstallationErrors, RevokeApplicationInstallationResponses, RevokeNetworkCertificateData, RevokeNetworkCertificateErrors, RevokeNetworkCertificateResponses, RevokeNodeData, RevokeNodeErrors, RevokeNodeResponses, RevokeServiceAccessTokenData, RevokeServiceAccessTokenErrors, RevokeServiceAccessTokenResponses, RotateAdministratorSessionData, RotateAdministratorSessionErrors, RotateAdministratorSessionResponses, RotateRegisteredApplicationClientSecretData, RotateRegisteredApplicationClientSecretErrors, RotateRegisteredApplicationClientSecretResponses, SetNodeCapabilitiesData, SetNodeCapabilitiesErrors, SetNodeCapabilitiesResponses, SetNodeLocationData, SetNodeLocationErrors, SetNodeLocationResponses, UpdateAccessResourceData, UpdateAccessResourceErrors, UpdateAccessResourceResponses, UpdateAccessServiceData, UpdateAccessServiceErrors, UpdateAccessServiceResponses, UpdateAccessUserData, UpdateAccessUserErrors, UpdateAccessUserResponses, UpdateAclRuleData, UpdateAclRuleErrors, UpdateAclRuleResponses, UpdateAdministratorData, UpdateAdministratorErrors, UpdateAdministratorResponses, UpdateRelayData, UpdateRelayErrors, UpdateRelayResponses, WithdrawRouteData, WithdrawRouteErrors, WithdrawRouteResponses } from './types.gen';
-import { zAddAccessTeamMemberPath, zAddAccessTeamMemberResponse, zApproveApplicationAuthorizationBody, zApproveApplicationAuthorizationPath, zApproveApplicationAuthorizationResponse, zApproveApplicationRegistrationPath, zApproveApplicationRegistrationResponse, zApproveRoutePath, zApproveRouteResponse, zAssignRouteBody, zAssignRouteResponse, zBootstrapAdministratorBody, zBootstrapAdministratorResponse, zCancelApplicationAuthorizationPath, zCancelApplicationAuthorizationResponse, zCancelApplicationRegistrationPath, zCancelApplicationRegistrationResponse, zClearNodeLocationPath, zClearNodeLocationResponse, zCreateAdministratorBody, zCreateAdministratorResponse, zCreateBootstrapBundleBody, zCreateBootstrapBundleResponse, zCreateNetworkAccessGrantBody, zCreateNetworkAccessGrantPath, zCreateNetworkAccessGrantResponse, zCreateNetworkAccessResourceBody, zCreateNetworkAccessResourcePath, zCreateNetworkAccessResourceResponse, zCreateNetworkAccessServiceBody, zCreateNetworkAccessServicePath, zCreateNetworkAccessServiceResponse, zCreateNetworkAccessTeamBody, zCreateNetworkAccessTeamPath, zCreateNetworkAccessTeamResponse, zCreateNetworkAccessUserBody, zCreateNetworkAccessUserPath, zCreateNetworkAccessUserResponse, zCreateNetworkAclRuleBody, zCreateNetworkAclRulePath, zCreateNetworkAclRuleResponse, zCreateNetworkBody, zCreateNetworkResourceAccessGrantBody, zCreateNetworkResourceAccessGrantPath, zCreateNetworkResourceAccessGrantResponse, zCreateNetworkResponse, zCreateNodeInstallerBody, zCreateNodeInstallerPath, zCreateNodeInstallerResponse, zCreateServicePrincipalBody, zCreateServicePrincipalResponse, zDeleteAccessGrantPath, zDeleteAccessGrantResponse, zDeleteAccessResourceGrantPath, zDeleteAccessResourceGrantResponse, zDeleteAclRulePath, zDeleteAclRuleResponse, zDeleteRegisteredApplicationPath, zDeleteRegisteredApplicationResponse, zDisableRegisteredApplicationPath, zDisableRegisteredApplicationResponse, zDisableRelayPath, zDisableRelayResponse, zDisableServicePrincipalPath, zDisableServicePrincipalResponse, zGetAdministratorAuthStateResponse, zGetAdministratorPath, zGetAdministratorResponse, zGetAdministratorSessionResponse, zGetApplicationRegistrationRequestPath, zGetApplicationRegistrationRequestResponse, zGetNetworkAccessInventoryPath, zGetNetworkAccessInventoryResponse, zGetNetworkPath, zGetNetworkResponse, zGetRegisteredApplicationPath, zGetRegisteredApplicationResponse, zIssueEnrollmentTokenBody, zIssueEnrollmentTokenResponse, zIssueServiceAccessTokenBody, zIssueServiceAccessTokenPath, zIssueServiceAccessTokenResponse, zListAdministratorSessionsPath, zListAdministratorSessionsQuery, zListAdministratorSessionsResponse, zListAdministratorsQuery, zListAdministratorsResponse, zListApplicationInstallationsPath, zListApplicationInstallationsQuery, zListApplicationInstallationsResponse, zListGlobalAuditEventsQuery, zListGlobalAuditEventsResponse, zListNetworkAclRulesPath, zListNetworkAclRulesQuery, zListNetworkAclRulesResponse, zListNetworkAuditEventsPath, zListNetworkAuditEventsQuery, zListNetworkAuditEventsResponse, zListNetworkCertificatesPath, zListNetworkCertificatesQuery, zListNetworkCertificatesResponse, zListNetworkEndpointStatusesPath, zListNetworkEndpointStatusesQuery, zListNetworkEndpointStatusesResponse, zListNetworkNodeLocationsPath, zListNetworkNodeLocationsQuery, zListNetworkNodeLocationsResponse, zListNetworkNodesPath, zListNetworkNodesQuery, zListNetworkNodesResponse, zListNetworkRelaysPath, zListNetworkRelaysQuery, zListNetworkRelaysResponse, zListNetworkRoutesPath, zListNetworkRoutesQuery, zListNetworkRoutesResponse, zListNetworksQuery, zListNetworksResponse, zListRegisteredApplicationsQuery, zListRegisteredApplicationsResponse, zListServiceAccessTokensPath, zListServiceAccessTokensQuery, zListServiceAccessTokensResponse, zListServicePrincipalsQuery, zListServicePrincipalsResponse, zLoginAdministratorBody, zLoginAdministratorResponse, zLogoutAdministratorResponse, zPageGlobalAuditEventsQuery, zPageGlobalAuditEventsResponse, zPageNetworkAuditEventsPath, zPageNetworkAuditEventsQuery, zPageNetworkAuditEventsResponse, zRecoverAdministratorBody, zRecoverAdministratorResponse, zRegisterNetworkRelayBody, zRegisterNetworkRelayPath, zRegisterNetworkRelayResponse, zRemoveAccessTeamMemberPath, zRemoveAccessTeamMemberResponse, zReplaceAdministratorPasswordBody, zReplaceAdministratorPasswordPath, zReplaceAdministratorPasswordResponse, zRevokeAdministratorSessionBody, zRevokeAdministratorSessionPath, zRevokeAdministratorSessionResponse, zRevokeApplicationInstallationPath, zRevokeApplicationInstallationResponse, zRevokeNetworkCertificateBody, zRevokeNetworkCertificatePath, zRevokeNetworkCertificateResponse, zRevokeNodeBody, zRevokeNodePath, zRevokeNodeResponse, zRevokeServiceAccessTokenBody, zRevokeServiceAccessTokenPath, zRevokeServiceAccessTokenResponse, zRotateAdministratorSessionResponse, zRotateRegisteredApplicationClientSecretPath, zRotateRegisteredApplicationClientSecretResponse, zSetNodeCapabilitiesBody, zSetNodeCapabilitiesPath, zSetNodeCapabilitiesResponse, zSetNodeLocationBody, zSetNodeLocationPath, zSetNodeLocationResponse, zUpdateAccessResourceBody, zUpdateAccessResourcePath, zUpdateAccessResourceResponse, zUpdateAccessServiceBody, zUpdateAccessServicePath, zUpdateAccessServiceResponse, zUpdateAccessUserBody, zUpdateAccessUserPath, zUpdateAccessUserResponse, zUpdateAclRuleBody, zUpdateAclRulePath, zUpdateAclRuleResponse, zUpdateAdministratorBody, zUpdateAdministratorPath, zUpdateAdministratorResponse, zUpdateRelayBody, zUpdateRelayPath, zUpdateRelayResponse, zWithdrawRoutePath, zWithdrawRouteResponse } from './zod.gen';
+import type { AddAccessTeamMemberData, AddAccessTeamMemberErrors, AddAccessTeamMemberResponses, ApplyNetworkAccessData, ApplyNetworkAccessErrors, ApplyNetworkAccessResponses, ApproveApplicationAuthorizationData, ApproveApplicationAuthorizationErrors, ApproveApplicationAuthorizationResponses, ApproveApplicationRegistrationData, ApproveApplicationRegistrationErrors, ApproveApplicationRegistrationResponses, ApproveRouteData, ApproveRouteErrors, ApproveRouteResponses, AssignRouteData, AssignRouteErrors, AssignRouteResponses, BootstrapAdministratorData, BootstrapAdministratorErrors, BootstrapAdministratorResponses, CancelApplicationAuthorizationData, CancelApplicationAuthorizationErrors, CancelApplicationAuthorizationResponses, CancelApplicationRegistrationData, CancelApplicationRegistrationErrors, CancelApplicationRegistrationResponses, ClearNodeLocationData, ClearNodeLocationErrors, ClearNodeLocationResponses, CreateAdministratorData, CreateAdministratorErrors, CreateAdministratorResponses, CreateBootstrapBundleData, CreateBootstrapBundleErrors, CreateBootstrapBundleResponses, CreateNetworkAccessGrantData, CreateNetworkAccessGrantErrors, CreateNetworkAccessGrantResponses, CreateNetworkAccessResourceData, CreateNetworkAccessResourceErrors, CreateNetworkAccessResourceResponses, CreateNetworkAccessServiceData, CreateNetworkAccessServiceErrors, CreateNetworkAccessServiceResponses, CreateNetworkAccessTeamData, CreateNetworkAccessTeamErrors, CreateNetworkAccessTeamResponses, CreateNetworkAccessUserData, CreateNetworkAccessUserErrors, CreateNetworkAccessUserResponses, CreateNetworkAclRuleData, CreateNetworkAclRuleErrors, CreateNetworkAclRuleResponses, CreateNetworkData, CreateNetworkErrors, CreateNetworkResourceAccessGrantData, CreateNetworkResourceAccessGrantErrors, CreateNetworkResourceAccessGrantResponses, CreateNetworkResponses, CreateNodeInstallerData, CreateNodeInstallerErrors, CreateNodeInstallerResponses, CreateServicePrincipalData, CreateServicePrincipalErrors, CreateServicePrincipalResponses, DeleteAccessGrantData, DeleteAccessGrantErrors, DeleteAccessGrantResponses, DeleteAccessResourceGrantData, DeleteAccessResourceGrantErrors, DeleteAccessResourceGrantResponses, DeleteAclRuleData, DeleteAclRuleErrors, DeleteAclRuleResponses, DeleteRegisteredApplicationData, DeleteRegisteredApplicationErrors, DeleteRegisteredApplicationResponses, DisableRegisteredApplicationData, DisableRegisteredApplicationErrors, DisableRegisteredApplicationResponses, DisableRelayData, DisableRelayErrors, DisableRelayResponses, DisableServicePrincipalData, DisableServicePrincipalErrors, DisableServicePrincipalResponses, GetAdministratorAuthStateData, GetAdministratorAuthStateErrors, GetAdministratorAuthStateResponses, GetAdministratorData, GetAdministratorErrors, GetAdministratorResponses, GetAdministratorSessionData, GetAdministratorSessionErrors, GetAdministratorSessionResponses, GetApplicationRegistrationRequestData, GetApplicationRegistrationRequestErrors, GetApplicationRegistrationRequestResponses, GetNetworkAccessInventoryData, GetNetworkAccessInventoryErrors, GetNetworkAccessInventoryResponses, GetNetworkData, GetNetworkErrors, GetNetworkResponses, GetRegisteredApplicationData, GetRegisteredApplicationErrors, GetRegisteredApplicationResponses, IssueEnrollmentTokenData, IssueEnrollmentTokenErrors, IssueEnrollmentTokenResponses, IssueServiceAccessTokenData, IssueServiceAccessTokenErrors, IssueServiceAccessTokenResponses, ListAdministratorsData, ListAdministratorsErrors, ListAdministratorSessionsData, ListAdministratorSessionsErrors, ListAdministratorSessionsResponses, ListAdministratorsResponses, ListApplicationInstallationsData, ListApplicationInstallationsErrors, ListApplicationInstallationsResponses, ListEnrollmentTokensData, ListEnrollmentTokensErrors, ListEnrollmentTokensResponses, ListGlobalAuditEventsData, ListGlobalAuditEventsErrors, ListGlobalAuditEventsResponses, ListNetworkAclRulesData, ListNetworkAclRulesErrors, ListNetworkAclRulesResponses, ListNetworkAuditEventsData, ListNetworkAuditEventsErrors, ListNetworkAuditEventsResponses, ListNetworkCertificatesData, ListNetworkCertificatesErrors, ListNetworkCertificatesResponses, ListNetworkEndpointStatusesData, ListNetworkEndpointStatusesErrors, ListNetworkEndpointStatusesResponses, ListNetworkNodeLocationsData, ListNetworkNodeLocationsErrors, ListNetworkNodeLocationsResponses, ListNetworkNodesData, ListNetworkNodesErrors, ListNetworkNodesResponses, ListNetworkRelaysData, ListNetworkRelaysErrors, ListNetworkRelaysResponses, ListNetworkRoutesData, ListNetworkRoutesErrors, ListNetworkRoutesResponses, ListNetworksData, ListNetworksErrors, ListNetworksResponses, ListRegisteredApplicationsData, ListRegisteredApplicationsErrors, ListRegisteredApplicationsResponses, ListServiceAccessTokensData, ListServiceAccessTokensErrors, ListServiceAccessTokensResponses, ListServicePrincipalsData, ListServicePrincipalsErrors, ListServicePrincipalsResponses, LoginAdministratorData, LoginAdministratorErrors, LoginAdministratorResponses, LogoutAdministratorData, LogoutAdministratorErrors, LogoutAdministratorResponses, OffboardAccessUserData, OffboardAccessUserErrors, OffboardAccessUserResponses, PageGlobalAuditEventsData, PageGlobalAuditEventsErrors, PageGlobalAuditEventsResponses, PageNetworkAuditEventsData, PageNetworkAuditEventsErrors, PageNetworkAuditEventsResponses, PlanNetworkAccessData, PlanNetworkAccessErrors, PlanNetworkAccessResponses, RecoverAdministratorData, RecoverAdministratorErrors, RecoverAdministratorResponses, RegisterNetworkRelayData, RegisterNetworkRelayErrors, RegisterNetworkRelayResponses, RejectRouteData, RejectRouteErrors, RejectRouteResponses, RemoveAccessTeamMemberData, RemoveAccessTeamMemberErrors, RemoveAccessTeamMemberResponses, ReplaceAdministratorPasswordData, ReplaceAdministratorPasswordErrors, ReplaceAdministratorPasswordResponses, RevokeAdministratorSessionData, RevokeAdministratorSessionErrors, RevokeAdministratorSessionResponses, RevokeApplicationInstallationData, RevokeApplicationInstallationErrors, RevokeApplicationInstallationResponses, RevokeEnrollmentTokenData, RevokeEnrollmentTokenErrors, RevokeEnrollmentTokenResponses, RevokeNetworkCertificateData, RevokeNetworkCertificateErrors, RevokeNetworkCertificateResponses, RevokeNodeData, RevokeNodeErrors, RevokeNodeResponses, RevokeServiceAccessTokenData, RevokeServiceAccessTokenErrors, RevokeServiceAccessTokenResponses, RotateAdministratorSessionData, RotateAdministratorSessionErrors, RotateAdministratorSessionResponses, RotateRegisteredApplicationClientSecretData, RotateRegisteredApplicationClientSecretErrors, RotateRegisteredApplicationClientSecretResponses, SetNodeCapabilitiesData, SetNodeCapabilitiesErrors, SetNodeCapabilitiesResponses, SetNodeLocationData, SetNodeLocationErrors, SetNodeLocationResponses, UpdateAccessResourceData, UpdateAccessResourceErrors, UpdateAccessResourceResponses, UpdateAccessServiceData, UpdateAccessServiceErrors, UpdateAccessServiceResponses, UpdateAccessUserData, UpdateAccessUserErrors, UpdateAccessUserResponses, UpdateAclRuleData, UpdateAclRuleErrors, UpdateAclRuleResponses, UpdateAdministratorData, UpdateAdministratorErrors, UpdateAdministratorResponses, UpdateRelayData, UpdateRelayErrors, UpdateRelayResponses, WithdrawRouteData, WithdrawRouteErrors, WithdrawRouteResponses } from './types.gen';
+import { zAddAccessTeamMemberPath, zAddAccessTeamMemberResponse, zApplyNetworkAccessBody, zApplyNetworkAccessPath, zApplyNetworkAccessQuery, zApplyNetworkAccessResponse, zApproveApplicationAuthorizationBody, zApproveApplicationAuthorizationPath, zApproveApplicationAuthorizationResponse, zApproveApplicationRegistrationPath, zApproveApplicationRegistrationResponse, zApproveRoutePath, zApproveRouteQuery, zApproveRouteResponse, zAssignRouteBody, zAssignRouteQuery, zAssignRouteResponse, zBootstrapAdministratorBody, zBootstrapAdministratorResponse, zCancelApplicationAuthorizationPath, zCancelApplicationAuthorizationResponse, zCancelApplicationRegistrationPath, zCancelApplicationRegistrationResponse, zClearNodeLocationPath, zClearNodeLocationResponse, zCreateAdministratorBody, zCreateAdministratorResponse, zCreateBootstrapBundleBody, zCreateBootstrapBundleResponse, zCreateNetworkAccessGrantBody, zCreateNetworkAccessGrantPath, zCreateNetworkAccessGrantQuery, zCreateNetworkAccessGrantResponse, zCreateNetworkAccessResourceBody, zCreateNetworkAccessResourcePath, zCreateNetworkAccessResourceQuery, zCreateNetworkAccessResourceResponse, zCreateNetworkAccessServiceBody, zCreateNetworkAccessServicePath, zCreateNetworkAccessServiceQuery, zCreateNetworkAccessServiceResponse, zCreateNetworkAccessTeamBody, zCreateNetworkAccessTeamPath, zCreateNetworkAccessTeamQuery, zCreateNetworkAccessTeamResponse, zCreateNetworkAccessUserBody, zCreateNetworkAccessUserPath, zCreateNetworkAccessUserQuery, zCreateNetworkAccessUserResponse, zCreateNetworkAclRuleBody, zCreateNetworkAclRulePath, zCreateNetworkAclRuleQuery, zCreateNetworkAclRuleResponse, zCreateNetworkBody, zCreateNetworkResourceAccessGrantBody, zCreateNetworkResourceAccessGrantPath, zCreateNetworkResourceAccessGrantQuery, zCreateNetworkResourceAccessGrantResponse, zCreateNetworkResponse, zCreateNodeInstallerBody, zCreateNodeInstallerPath, zCreateNodeInstallerResponse, zCreateServicePrincipalBody, zCreateServicePrincipalResponse, zDeleteAccessGrantPath, zDeleteAccessGrantQuery, zDeleteAccessGrantResponse, zDeleteAccessResourceGrantPath, zDeleteAccessResourceGrantQuery, zDeleteAccessResourceGrantResponse, zDeleteAclRulePath, zDeleteAclRuleQuery, zDeleteAclRuleResponse, zDeleteRegisteredApplicationPath, zDeleteRegisteredApplicationResponse, zDisableRegisteredApplicationPath, zDisableRegisteredApplicationResponse, zDisableRelayPath, zDisableRelayQuery, zDisableRelayResponse, zDisableServicePrincipalPath, zDisableServicePrincipalResponse, zGetAdministratorAuthStateResponse, zGetAdministratorPath, zGetAdministratorResponse, zGetAdministratorSessionResponse, zGetApplicationRegistrationRequestPath, zGetApplicationRegistrationRequestResponse, zGetNetworkAccessInventoryPath, zGetNetworkAccessInventoryResponse, zGetNetworkPath, zGetNetworkResponse, zGetRegisteredApplicationPath, zGetRegisteredApplicationResponse, zIssueEnrollmentTokenBody, zIssueEnrollmentTokenResponse, zIssueServiceAccessTokenBody, zIssueServiceAccessTokenPath, zIssueServiceAccessTokenResponse, zListAdministratorSessionsPath, zListAdministratorSessionsQuery, zListAdministratorSessionsResponse, zListAdministratorsQuery, zListAdministratorsResponse, zListApplicationInstallationsPath, zListApplicationInstallationsQuery, zListApplicationInstallationsResponse, zListEnrollmentTokensPath, zListEnrollmentTokensQuery, zListEnrollmentTokensResponse, zListGlobalAuditEventsQuery, zListGlobalAuditEventsResponse, zListNetworkAclRulesPath, zListNetworkAclRulesQuery, zListNetworkAclRulesResponse, zListNetworkAuditEventsPath, zListNetworkAuditEventsQuery, zListNetworkAuditEventsResponse, zListNetworkCertificatesPath, zListNetworkCertificatesQuery, zListNetworkCertificatesResponse, zListNetworkEndpointStatusesPath, zListNetworkEndpointStatusesQuery, zListNetworkEndpointStatusesResponse, zListNetworkNodeLocationsPath, zListNetworkNodeLocationsQuery, zListNetworkNodeLocationsResponse, zListNetworkNodesPath, zListNetworkNodesQuery, zListNetworkNodesResponse, zListNetworkRelaysPath, zListNetworkRelaysQuery, zListNetworkRelaysResponse, zListNetworkRoutesPath, zListNetworkRoutesQuery, zListNetworkRoutesResponse, zListNetworksQuery, zListNetworksResponse, zListRegisteredApplicationsQuery, zListRegisteredApplicationsResponse, zListServiceAccessTokensPath, zListServiceAccessTokensQuery, zListServiceAccessTokensResponse, zListServicePrincipalsQuery, zListServicePrincipalsResponse, zLoginAdministratorBody, zLoginAdministratorResponse, zLogoutAdministratorResponse, zOffboardAccessUserBody, zOffboardAccessUserPath, zOffboardAccessUserResponse, zPageGlobalAuditEventsQuery, zPageGlobalAuditEventsResponse, zPageNetworkAuditEventsPath, zPageNetworkAuditEventsQuery, zPageNetworkAuditEventsResponse, zPlanNetworkAccessBody, zPlanNetworkAccessPath, zPlanNetworkAccessResponse, zRecoverAdministratorBody, zRecoverAdministratorResponse, zRegisterNetworkRelayBody, zRegisterNetworkRelayPath, zRegisterNetworkRelayQuery, zRegisterNetworkRelayResponse, zRejectRoutePath, zRejectRouteQuery, zRejectRouteResponse, zRemoveAccessTeamMemberPath, zRemoveAccessTeamMemberResponse, zReplaceAdministratorPasswordBody, zReplaceAdministratorPasswordPath, zReplaceAdministratorPasswordResponse, zRevokeAdministratorSessionBody, zRevokeAdministratorSessionPath, zRevokeAdministratorSessionResponse, zRevokeApplicationInstallationPath, zRevokeApplicationInstallationResponse, zRevokeEnrollmentTokenPath, zRevokeEnrollmentTokenResponse, zRevokeNetworkCertificateBody, zRevokeNetworkCertificatePath, zRevokeNetworkCertificateQuery, zRevokeNetworkCertificateResponse, zRevokeNodeBody, zRevokeNodePath, zRevokeNodeQuery, zRevokeNodeResponse, zRevokeServiceAccessTokenBody, zRevokeServiceAccessTokenPath, zRevokeServiceAccessTokenResponse, zRotateAdministratorSessionResponse, zRotateRegisteredApplicationClientSecretPath, zRotateRegisteredApplicationClientSecretResponse, zSetNodeCapabilitiesBody, zSetNodeCapabilitiesPath, zSetNodeCapabilitiesQuery, zSetNodeCapabilitiesResponse, zSetNodeLocationBody, zSetNodeLocationPath, zSetNodeLocationResponse, zUpdateAccessResourceBody, zUpdateAccessResourcePath, zUpdateAccessResourceQuery, zUpdateAccessResourceResponse, zUpdateAccessServiceBody, zUpdateAccessServicePath, zUpdateAccessServiceQuery, zUpdateAccessServiceResponse, zUpdateAccessUserBody, zUpdateAccessUserPath, zUpdateAccessUserQuery, zUpdateAccessUserResponse, zUpdateAclRuleBody, zUpdateAclRulePath, zUpdateAclRuleQuery, zUpdateAclRuleResponse, zUpdateAdministratorBody, zUpdateAdministratorPath, zUpdateAdministratorResponse, zUpdateRelayBody, zUpdateRelayPath, zUpdateRelayQuery, zUpdateRelayResponse, zWithdrawRoutePath, zWithdrawRouteQuery, zWithdrawRouteResponse } from './zod.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -394,6 +394,36 @@ export const pageGlobalAuditEvents = <ThrowOnError extends boolean = true>(optio
 });
 
 /**
+ * List enrollment metadata by descending token ID.
+ *
+ * Requires node.read. Pass next_after as after to read the next page. Revoked tokens leave the inventory and remain in the audit log.
+ */
+export const listEnrollmentTokens = <ThrowOnError extends boolean = true>(options: Options<ListEnrollmentTokensData, ThrowOnError>): RequestResult<ListEnrollmentTokensResponses, ListEnrollmentTokensErrors, ThrowOnError> => options.client.get<ListEnrollmentTokensResponses, ListEnrollmentTokensErrors, ThrowOnError>({
+    ...options,
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: zListEnrollmentTokensPath,
+        query: zListEnrollmentTokensQuery.optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zListEnrollmentTokensResponse.parseAsync(data),
+    url: '/v1/admin/networks/{network_id}/enrollment-tokens',
+});
+
+/**
+ * Revoke an unused enrollment token.
+ */
+export const revokeEnrollmentToken = <ThrowOnError extends boolean = true>(options: Options<RevokeEnrollmentTokenData, ThrowOnError>): RequestResult<RevokeEnrollmentTokenResponses, RevokeEnrollmentTokenErrors, ThrowOnError> => options.client.post<RevokeEnrollmentTokenResponses, RevokeEnrollmentTokenErrors, ThrowOnError>({
+    ...options,
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: zRevokeEnrollmentTokenPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zRevokeEnrollmentTokenResponse.parseAsync(data),
+    url: '/v1/admin/enrollment-tokens/{token_id}/revoke',
+});
+
+/**
  * Issue a one-time node enrollment token.
  */
 export const issueEnrollmentToken = <ThrowOnError extends boolean = true>(options: Options<IssueEnrollmentTokenData, ThrowOnError>): RequestResult<IssueEnrollmentTokenResponses, IssueEnrollmentTokenErrors, ThrowOnError> => options.client.post<IssueEnrollmentTokenResponses, IssueEnrollmentTokenErrors, ThrowOnError>({
@@ -569,7 +599,7 @@ export const registerNetworkRelay = <ThrowOnError extends boolean = true>(option
     requestValidator: async (data) => await z.object({
         body: zRegisterNetworkRelayBody,
         path: zRegisterNetworkRelayPath,
-        query: z.never().optional()
+        query: zRegisterNetworkRelayQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zRegisterNetworkRelayResponse.parseAsync(data),
     url: '/v1/admin/networks/{network_id}/relays',
@@ -600,10 +630,48 @@ export const createNetworkAclRule = <ThrowOnError extends boolean = true>(option
     requestValidator: async (data) => await z.object({
         body: zCreateNetworkAclRuleBody,
         path: zCreateNetworkAclRulePath,
-        query: z.never().optional()
+        query: zCreateNetworkAclRuleQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zCreateNetworkAclRuleResponse.parseAsync(data),
     url: '/v1/admin/networks/{network_id}/acl-rules',
+    headers: {
+        'Content-Type': 'application/json',
+    }
+});
+
+/**
+ * Preview membership and resource grant changes.
+ *
+ * Requires acl.read. Omitted relationships remain unchanged.
+ */
+export const planNetworkAccess = <ThrowOnError extends boolean = true>(options: Options<PlanNetworkAccessData, ThrowOnError>): RequestResult<PlanNetworkAccessResponses, PlanNetworkAccessErrors, ThrowOnError> => options.client.post<PlanNetworkAccessResponses, PlanNetworkAccessErrors, ThrowOnError>({
+    ...options,
+    requestValidator: async (data) => await z.object({
+        body: zPlanNetworkAccessBody,
+        path: zPlanNetworkAccessPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zPlanNetworkAccessResponse.parseAsync(data),
+    url: '/v1/admin/networks/{network_id}/access-plan',
+    headers: {
+        'Content-Type': 'application/json',
+    }
+});
+
+/**
+ * Apply membership and resource grant changes in a single transaction.
+ *
+ * Requires acl.read and acl.manage. Omitted relationships remain unchanged.
+ */
+export const applyNetworkAccess = <ThrowOnError extends boolean = true>(options: Options<ApplyNetworkAccessData, ThrowOnError>): RequestResult<ApplyNetworkAccessResponses, ApplyNetworkAccessErrors, ThrowOnError> => options.client.post<ApplyNetworkAccessResponses, ApplyNetworkAccessErrors, ThrowOnError>({
+    ...options,
+    requestValidator: async (data) => await z.object({
+        body: zApplyNetworkAccessBody,
+        path: zApplyNetworkAccessPath,
+        query: zApplyNetworkAccessQuery
+    }).parseAsync(data),
+    responseValidator: async (data) => await zApplyNetworkAccessResponse.parseAsync(data),
+    url: '/v1/admin/networks/{network_id}/access-apply',
     headers: {
         'Content-Type': 'application/json',
     }
@@ -631,7 +699,7 @@ export const createNetworkAccessUser = <ThrowOnError extends boolean = true>(opt
     requestValidator: async (data) => await z.object({
         body: zCreateNetworkAccessUserBody,
         path: zCreateNetworkAccessUserPath,
-        query: z.never().optional()
+        query: zCreateNetworkAccessUserQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zCreateNetworkAccessUserResponse.parseAsync(data),
     url: '/v1/admin/networks/{network_id}/users',
@@ -648,10 +716,29 @@ export const updateAccessUser = <ThrowOnError extends boolean = true>(options: O
     requestValidator: async (data) => await z.object({
         body: zUpdateAccessUserBody,
         path: zUpdateAccessUserPath,
-        query: z.never().optional()
+        query: zUpdateAccessUserQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zUpdateAccessUserResponse.parseAsync(data),
     url: '/v1/admin/users/{user_id}',
+    headers: {
+        'Content-Type': 'application/json',
+    }
+});
+
+/**
+ * Disable a user, revoke their devices and cancel invitations, memberships and grants.
+ *
+ * Requires acl.manage, node.manage and enrollment.issue on this network. A stale configuration epoch returns a conflict.
+ */
+export const offboardAccessUser = <ThrowOnError extends boolean = true>(options: Options<OffboardAccessUserData, ThrowOnError>): RequestResult<OffboardAccessUserResponses, OffboardAccessUserErrors, ThrowOnError> => options.client.post<OffboardAccessUserResponses, OffboardAccessUserErrors, ThrowOnError>({
+    ...options,
+    requestValidator: async (data) => await z.object({
+        body: zOffboardAccessUserBody,
+        path: zOffboardAccessUserPath,
+        query: z.never().optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zOffboardAccessUserResponse.parseAsync(data),
+    url: '/v1/admin/users/{user_id}/offboard',
     headers: {
         'Content-Type': 'application/json',
     }
@@ -665,7 +752,7 @@ export const createNetworkAccessTeam = <ThrowOnError extends boolean = true>(opt
     requestValidator: async (data) => await z.object({
         body: zCreateNetworkAccessTeamBody,
         path: zCreateNetworkAccessTeamPath,
-        query: z.never().optional()
+        query: zCreateNetworkAccessTeamQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zCreateNetworkAccessTeamResponse.parseAsync(data),
     url: '/v1/admin/networks/{network_id}/teams',
@@ -712,7 +799,7 @@ export const createNetworkAccessGrant = <ThrowOnError extends boolean = true>(op
     requestValidator: async (data) => await z.object({
         body: zCreateNetworkAccessGrantBody,
         path: zCreateNetworkAccessGrantPath,
-        query: z.never().optional()
+        query: zCreateNetworkAccessGrantQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zCreateNetworkAccessGrantResponse.parseAsync(data),
     url: '/v1/admin/networks/{network_id}/access-grants',
@@ -729,7 +816,7 @@ export const deleteAccessGrant = <ThrowOnError extends boolean = true>(options: 
     requestValidator: async (data) => await z.object({
         body: z.never().optional(),
         path: zDeleteAccessGrantPath,
-        query: z.never().optional()
+        query: zDeleteAccessGrantQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zDeleteAccessGrantResponse.parseAsync(data),
     url: '/v1/admin/access-grants/{grant_id}',
@@ -745,7 +832,7 @@ export const createNetworkAccessResource = <ThrowOnError extends boolean = true>
     requestValidator: async (data) => await z.object({
         body: zCreateNetworkAccessResourceBody,
         path: zCreateNetworkAccessResourcePath,
-        query: z.never().optional()
+        query: zCreateNetworkAccessResourceQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zCreateNetworkAccessResourceResponse.parseAsync(data),
     url: '/v1/admin/networks/{network_id}/resources',
@@ -762,7 +849,7 @@ export const updateAccessResource = <ThrowOnError extends boolean = true>(option
     requestValidator: async (data) => await z.object({
         body: zUpdateAccessResourceBody,
         path: zUpdateAccessResourcePath,
-        query: z.never().optional()
+        query: zUpdateAccessResourceQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zUpdateAccessResourceResponse.parseAsync(data),
     url: '/v1/admin/resources/{resource_id}',
@@ -781,7 +868,7 @@ export const createNetworkAccessService = <ThrowOnError extends boolean = true>(
     requestValidator: async (data) => await z.object({
         body: zCreateNetworkAccessServiceBody,
         path: zCreateNetworkAccessServicePath,
-        query: z.never().optional()
+        query: zCreateNetworkAccessServiceQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zCreateNetworkAccessServiceResponse.parseAsync(data),
     url: '/v1/admin/networks/{network_id}/services',
@@ -798,7 +885,7 @@ export const updateAccessService = <ThrowOnError extends boolean = true>(options
     requestValidator: async (data) => await z.object({
         body: zUpdateAccessServiceBody,
         path: zUpdateAccessServicePath,
-        query: z.never().optional()
+        query: zUpdateAccessServiceQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zUpdateAccessServiceResponse.parseAsync(data),
     url: '/v1/admin/services/{service_id}',
@@ -815,7 +902,7 @@ export const createNetworkResourceAccessGrant = <ThrowOnError extends boolean = 
     requestValidator: async (data) => await z.object({
         body: zCreateNetworkResourceAccessGrantBody,
         path: zCreateNetworkResourceAccessGrantPath,
-        query: z.never().optional()
+        query: zCreateNetworkResourceAccessGrantQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zCreateNetworkResourceAccessGrantResponse.parseAsync(data),
     url: '/v1/admin/networks/{network_id}/resource-access-grants',
@@ -832,7 +919,7 @@ export const deleteAccessResourceGrant = <ThrowOnError extends boolean = true>(o
     requestValidator: async (data) => await z.object({
         body: z.never().optional(),
         path: zDeleteAccessResourceGrantPath,
-        query: z.never().optional()
+        query: zDeleteAccessResourceGrantQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zDeleteAccessResourceGrantResponse.parseAsync(data),
     url: '/v1/admin/resource-access-grants/{grant_id}',
@@ -902,7 +989,7 @@ export const revokeNetworkCertificate = <ThrowOnError extends boolean = true>(op
     requestValidator: async (data) => await z.object({
         body: zRevokeNetworkCertificateBody,
         path: zRevokeNetworkCertificatePath,
-        query: z.never().optional()
+        query: zRevokeNetworkCertificateQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zRevokeNetworkCertificateResponse.parseAsync(data),
     url: '/v1/admin/networks/{network_id}/certificates/{serial}/revoke',
@@ -921,7 +1008,7 @@ export const assignRoute = <ThrowOnError extends boolean = true>(options: Option
     requestValidator: async (data) => await z.object({
         body: zAssignRouteBody,
         path: z.never().optional(),
-        query: z.never().optional()
+        query: zAssignRouteQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zAssignRouteResponse.parseAsync(data),
     url: '/v1/admin/routes/assign',
@@ -938,10 +1025,24 @@ export const approveRoute = <ThrowOnError extends boolean = true>(options: Optio
     requestValidator: async (data) => await z.object({
         body: z.never().optional(),
         path: zApproveRoutePath,
-        query: z.never().optional()
+        query: zApproveRouteQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zApproveRouteResponse.parseAsync(data),
     url: '/v1/admin/routes/{route_id}/approve',
+});
+
+/**
+ * Reject a pending, unexpired route advertisement.
+ */
+export const rejectRoute = <ThrowOnError extends boolean = true>(options: Options<RejectRouteData, ThrowOnError>): RequestResult<RejectRouteResponses, RejectRouteErrors, ThrowOnError> => options.client.post<RejectRouteResponses, RejectRouteErrors, ThrowOnError>({
+    ...options,
+    requestValidator: async (data) => await z.object({
+        body: z.never().optional(),
+        path: zRejectRoutePath,
+        query: zRejectRouteQuery.optional()
+    }).parseAsync(data),
+    responseValidator: async (data) => await zRejectRouteResponse.parseAsync(data),
+    url: '/v1/admin/routes/{route_id}/reject',
 });
 
 /**
@@ -952,7 +1053,7 @@ export const withdrawRoute = <ThrowOnError extends boolean = true>(options: Opti
     requestValidator: async (data) => await z.object({
         body: z.never().optional(),
         path: zWithdrawRoutePath,
-        query: z.never().optional()
+        query: zWithdrawRouteQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zWithdrawRouteResponse.parseAsync(data),
     url: '/v1/admin/routes/{route_id}/withdraw',
@@ -966,7 +1067,7 @@ export const deleteAclRule = <ThrowOnError extends boolean = true>(options: Opti
     requestValidator: async (data) => await z.object({
         body: z.never().optional(),
         path: zDeleteAclRulePath,
-        query: z.never().optional()
+        query: zDeleteAclRuleQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zDeleteAclRuleResponse.parseAsync(data),
     url: '/v1/admin/acl-rules/{rule_id}',
@@ -980,7 +1081,7 @@ export const updateAclRule = <ThrowOnError extends boolean = true>(options: Opti
     requestValidator: async (data) => await z.object({
         body: zUpdateAclRuleBody,
         path: zUpdateAclRulePath,
-        query: z.never().optional()
+        query: zUpdateAclRuleQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zUpdateAclRuleResponse.parseAsync(data),
     url: '/v1/admin/acl-rules/{rule_id}',
@@ -997,7 +1098,7 @@ export const revokeNode = <ThrowOnError extends boolean = true>(options: Options
     requestValidator: async (data) => await z.object({
         body: zRevokeNodeBody,
         path: zRevokeNodePath,
-        query: z.never().optional()
+        query: zRevokeNodeQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zRevokeNodeResponse.parseAsync(data),
     url: '/v1/admin/nodes/{node_id}/revoke',
@@ -1014,7 +1115,7 @@ export const setNodeCapabilities = <ThrowOnError extends boolean = true>(options
     requestValidator: async (data) => await z.object({
         body: zSetNodeCapabilitiesBody,
         path: zSetNodeCapabilitiesPath,
-        query: z.never().optional()
+        query: zSetNodeCapabilitiesQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zSetNodeCapabilitiesResponse.parseAsync(data),
     url: '/v1/admin/nodes/{node_id}/capabilities',
@@ -1031,7 +1132,7 @@ export const disableRelay = <ThrowOnError extends boolean = true>(options: Optio
     requestValidator: async (data) => await z.object({
         body: z.never().optional(),
         path: zDisableRelayPath,
-        query: z.never().optional()
+        query: zDisableRelayQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zDisableRelayResponse.parseAsync(data),
     url: '/v1/admin/relays/{relay_id}/disable',
@@ -1045,7 +1146,7 @@ export const updateRelay = <ThrowOnError extends boolean = true>(options: Option
     requestValidator: async (data) => await z.object({
         body: zUpdateRelayBody,
         path: zUpdateRelayPath,
-        query: z.never().optional()
+        query: zUpdateRelayQuery.optional()
     }).parseAsync(data),
     responseValidator: async (data) => await zUpdateRelayResponse.parseAsync(data),
     url: '/v1/admin/relays/{relay_id}',

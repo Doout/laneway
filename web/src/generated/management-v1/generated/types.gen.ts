@@ -22,6 +22,17 @@ export type AclRules = {
     acl_rules: Array<AclRule>;
 };
 
+export type AccessDiff = {
+    version: 1;
+    network_id: Identifier;
+    memberships: Array<DesiredMembership>;
+    resource_grants: Array<DesiredResourceGrant>;
+    previous_configuration_epoch: Uint64;
+    configuration_epoch: Uint64;
+    changed: boolean;
+    applied: boolean;
+};
+
 export type AccessGrant = {
     grant_id: Identifier;
     network_id: Identifier;
@@ -40,6 +51,13 @@ export type AccessInventory = {
     resources: Array<AccessResource>;
     services: Array<AccessService>;
     resource_grants: Array<AccessResourceGrant>;
+};
+
+export type AccessManifest = {
+    version: 1;
+    network_id: Identifier;
+    memberships: Array<DesiredMembership>;
+    resource_grants: Array<DesiredResourceGrant>;
 };
 
 export type AccessResource = {
@@ -513,6 +531,20 @@ export type CreateServicePrincipalRequest = {
     permissions: Array<AutomationPermission>;
 };
 
+export type DesiredMembership = {
+    team_id: Identifier;
+    user_id: Identifier;
+    present: boolean;
+};
+
+export type DesiredResourceGrant = {
+    subject_kind: AccessSubjectKind;
+    subject_id: Identifier;
+    resource_id: Identifier;
+    service_id: Identifier;
+    present: boolean;
+};
+
 export const EndpointPlatform = {
     LINUX: 'linux',
     DARWIN: 'darwin',
@@ -661,6 +693,21 @@ export type IpProtocol = typeof IpProtocol[keyof typeof IpProtocol];
  * Canonical nonzero 128-bit identifier in lowercase hexadecimal.
  */
 export type Identifier = string;
+
+export type InvitationPage = {
+    next_after?: Identifier;
+    tokens: Array<{
+        token_id: Identifier;
+        network_id: Identifier;
+        user_id?: Identifier;
+        requested_name?: string;
+        enrollment_class: EnrollmentClass;
+        state: 'pending' | 'consumed' | 'expired';
+        created_at_unix_seconds: UnixSeconds;
+        expires_at_unix_seconds: UnixSeconds;
+        consumed_at_unix_seconds?: UnixSeconds;
+    }>;
+};
 
 /**
  * Expiry must be in the future and no more than 365 days away.
@@ -1184,6 +1231,11 @@ export type AuditCursor = string;
  * Canonical lowercase, even-length hexadecimal without a leading zero byte.
  */
 export type CertificateSerial = string;
+
+/**
+ * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+ */
+export type ExpectedConfigurationEpoch = number;
 
 /**
  * Maximum number of records in the response. Omission or an empty value uses 100.
@@ -1811,6 +1863,66 @@ export type PageGlobalAuditEventsResponses = {
 
 export type PageGlobalAuditEventsResponse = PageGlobalAuditEventsResponses[keyof PageGlobalAuditEventsResponses];
 
+export type ListEnrollmentTokensData = {
+    body?: never;
+    path: {
+        network_id: Identifier;
+    };
+    query?: {
+        /**
+         * Maximum number of records in the response. Omission or an empty value uses 100.
+         */
+        limit?: number;
+        after?: Identifier;
+    };
+    url: '/v1/admin/networks/{network_id}/enrollment-tokens';
+};
+
+export type ListEnrollmentTokensErrors = {
+    /**
+     * Stable JSON error envelope.
+     */
+    default: ErrorEnvelope;
+};
+
+export type ListEnrollmentTokensError = ListEnrollmentTokensErrors[keyof ListEnrollmentTokensErrors];
+
+export type ListEnrollmentTokensResponses = {
+    /**
+     * Enrollment metadata without token values or hashes.
+     */
+    200: InvitationPage;
+};
+
+export type ListEnrollmentTokensResponse = ListEnrollmentTokensResponses[keyof ListEnrollmentTokensResponses];
+
+export type RevokeEnrollmentTokenData = {
+    body?: never;
+    path: {
+        token_id: Identifier;
+    };
+    query?: never;
+    url: '/v1/admin/enrollment-tokens/{token_id}/revoke';
+};
+
+export type RevokeEnrollmentTokenErrors = {
+    /**
+     * Stable JSON error envelope.
+     */
+    default: ErrorEnvelope;
+};
+
+export type RevokeEnrollmentTokenError = RevokeEnrollmentTokenErrors[keyof RevokeEnrollmentTokenErrors];
+
+export type RevokeEnrollmentTokenResponses = {
+    /**
+     * Updated network configuration epoch.
+     */
+    200: Epoch;
+};
+
+export type RevokeEnrollmentTokenResponse = RevokeEnrollmentTokenResponses[keyof RevokeEnrollmentTokenResponses];
+
 export type IssueEnrollmentTokenData = {
     body: EnrollmentTokenRequest;
     path?: never;
@@ -2134,7 +2246,12 @@ export type RegisterNetworkRelayData = {
     path: {
         network_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/networks/{network_id}/relays';
 };
 
@@ -2193,7 +2310,12 @@ export type CreateNetworkAclRuleData = {
     path: {
         network_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/networks/{network_id}/acl-rules';
 };
 
@@ -2214,6 +2336,62 @@ export type CreateNetworkAclRuleResponses = {
 };
 
 export type CreateNetworkAclRuleResponse = CreateNetworkAclRuleResponses[keyof CreateNetworkAclRuleResponses];
+
+export type PlanNetworkAccessData = {
+    body: AccessManifest;
+    path: {
+        network_id: Identifier;
+    };
+    query?: never;
+    url: '/v1/admin/networks/{network_id}/access-plan';
+};
+
+export type PlanNetworkAccessErrors = {
+    /**
+     * Stable JSON error envelope.
+     */
+    default: ErrorEnvelope;
+};
+
+export type PlanNetworkAccessError = PlanNetworkAccessErrors[keyof PlanNetworkAccessErrors];
+
+export type PlanNetworkAccessResponses = {
+    /**
+     * Changes in manifest order and the network configuration epoch.
+     */
+    200: AccessDiff;
+};
+
+export type PlanNetworkAccessResponse = PlanNetworkAccessResponses[keyof PlanNetworkAccessResponses];
+
+export type ApplyNetworkAccessData = {
+    body: AccessManifest;
+    path: {
+        network_id: Identifier;
+    };
+    query: {
+        expected_configuration_epoch: number;
+    };
+    url: '/v1/admin/networks/{network_id}/access-apply';
+};
+
+export type ApplyNetworkAccessErrors = {
+    /**
+     * Stable JSON error envelope.
+     */
+    default: ErrorEnvelope;
+};
+
+export type ApplyNetworkAccessError = ApplyNetworkAccessErrors[keyof ApplyNetworkAccessErrors];
+
+export type ApplyNetworkAccessResponses = {
+    /**
+     * Changes in manifest order and the network configuration epoch.
+     */
+    200: AccessDiff;
+};
+
+export type ApplyNetworkAccessResponse = ApplyNetworkAccessResponses[keyof ApplyNetworkAccessResponses];
 
 export type GetNetworkAccessInventoryData = {
     body?: never;
@@ -2247,7 +2425,12 @@ export type CreateNetworkAccessUserData = {
     path: {
         network_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/networks/{network_id}/users';
 };
 
@@ -2274,7 +2457,12 @@ export type UpdateAccessUserData = {
     path: {
         user_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/users/{user_id}';
 };
 
@@ -2296,12 +2484,46 @@ export type UpdateAccessUserResponses = {
 
 export type UpdateAccessUserResponse = UpdateAccessUserResponses[keyof UpdateAccessUserResponses];
 
+export type OffboardAccessUserData = {
+    body: {
+        expected_configuration_epoch: number;
+    };
+    path: {
+        user_id: Identifier;
+    };
+    query?: never;
+    url: '/v1/admin/users/{user_id}/offboard';
+};
+
+export type OffboardAccessUserErrors = {
+    /**
+     * Stable JSON error envelope.
+     */
+    default: ErrorEnvelope;
+};
+
+export type OffboardAccessUserError = OffboardAccessUserErrors[keyof OffboardAccessUserErrors];
+
+export type OffboardAccessUserResponses = {
+    /**
+     * Updated network configuration epoch.
+     */
+    200: Epoch;
+};
+
+export type OffboardAccessUserResponse = OffboardAccessUserResponses[keyof OffboardAccessUserResponses];
+
 export type CreateNetworkAccessTeamData = {
     body: CreateAccessSubjectRequest;
     path: {
         network_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/networks/{network_id}/teams';
 };
 
@@ -2384,7 +2606,12 @@ export type CreateNetworkAccessGrantData = {
     path: {
         network_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/networks/{network_id}/access-grants';
 };
 
@@ -2411,7 +2638,12 @@ export type DeleteAccessGrantData = {
     path: {
         grant_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/access-grants/{grant_id}';
 };
 
@@ -2438,7 +2670,12 @@ export type CreateNetworkAccessResourceData = {
     path: {
         network_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/networks/{network_id}/resources';
 };
 
@@ -2465,7 +2702,12 @@ export type UpdateAccessResourceData = {
     path: {
         resource_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/resources/{resource_id}';
 };
 
@@ -2492,7 +2734,12 @@ export type CreateNetworkAccessServiceData = {
     path: {
         network_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/networks/{network_id}/services';
 };
 
@@ -2519,7 +2766,12 @@ export type UpdateAccessServiceData = {
     path: {
         service_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/services/{service_id}';
 };
 
@@ -2546,7 +2798,12 @@ export type CreateNetworkResourceAccessGrantData = {
     path: {
         network_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/networks/{network_id}/resource-access-grants';
 };
 
@@ -2573,7 +2830,12 @@ export type DeleteAccessResourceGrantData = {
     path: {
         grant_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/resource-access-grants/{grant_id}';
 };
 
@@ -2736,7 +2998,12 @@ export type RevokeNetworkCertificateData = {
          */
         serial: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/networks/{network_id}/certificates/{serial}/revoke';
 };
 
@@ -2761,7 +3028,12 @@ export type RevokeNetworkCertificateResponse = RevokeNetworkCertificateResponses
 export type AssignRouteData = {
     body: AssignRouteRequest;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/routes/assign';
 };
 
@@ -2792,7 +3064,12 @@ export type ApproveRouteData = {
     path: {
         route_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/routes/{route_id}/approve';
 };
 
@@ -2814,12 +3091,49 @@ export type ApproveRouteResponses = {
 
 export type ApproveRouteResponse = ApproveRouteResponses[keyof ApproveRouteResponses];
 
+export type RejectRouteData = {
+    body?: never;
+    path: {
+        route_id: Identifier;
+    };
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
+    url: '/v1/admin/routes/{route_id}/reject';
+};
+
+export type RejectRouteErrors = {
+    /**
+     * Stable JSON error envelope.
+     */
+    default: ErrorEnvelope;
+};
+
+export type RejectRouteError = RejectRouteErrors[keyof RejectRouteErrors];
+
+export type RejectRouteResponses = {
+    /**
+     * Updated network configuration epoch.
+     */
+    200: Epoch;
+};
+
+export type RejectRouteResponse = RejectRouteResponses[keyof RejectRouteResponses];
+
 export type WithdrawRouteData = {
     body?: never;
     path: {
         route_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/routes/{route_id}/withdraw';
 };
 
@@ -2846,7 +3160,12 @@ export type DeleteAclRuleData = {
     path: {
         rule_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/acl-rules/{rule_id}';
 };
 
@@ -2873,7 +3192,12 @@ export type UpdateAclRuleData = {
     path: {
         rule_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/acl-rules/{rule_id}';
 };
 
@@ -2900,7 +3224,12 @@ export type RevokeNodeData = {
     path: {
         node_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/nodes/{node_id}/revoke';
 };
 
@@ -2927,7 +3256,12 @@ export type SetNodeCapabilitiesData = {
     path: {
         node_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/nodes/{node_id}/capabilities';
 };
 
@@ -2954,7 +3288,12 @@ export type DisableRelayData = {
     path: {
         relay_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/relays/{relay_id}/disable';
 };
 
@@ -2981,7 +3320,12 @@ export type UpdateRelayData = {
     path: {
         relay_id: Identifier;
     };
-    query?: never;
+    query?: {
+        /**
+         * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+         */
+        expected_configuration_epoch?: number;
+    };
     url: '/v1/admin/relays/{relay_id}';
 };
 

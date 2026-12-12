@@ -20,6 +20,8 @@ use serde::Deserialize;
 
 pub(super) enum Route<'a> {
     Inventory(&'a str),
+    PlanAccess(&'a str),
+    ApplyAccess(&'a str),
     PrivateDns(&'a str),
     EndpointStatuses(&'a str),
     Topology(&'a str),
@@ -32,6 +34,9 @@ pub(super) enum Route<'a> {
     ListRoutes(&'a str),
     AssignSubnet,
     ApproveAdvertisement(&'a str),
+    RejectAdvertisement(&'a str),
+    Invitations(&'a str),
+    CancelInvitation(&'a str),
     WithdrawAdvertisement(&'a str),
     Certificates(&'a str),
     RevokeCertificate(&'a str, &'a str),
@@ -49,6 +54,7 @@ pub(super) enum Route<'a> {
     RestorePolicy(&'a str, &'a str),
     UserCreate(&'a str),
     UserUpdate(&'a str),
+    OffboardUser(&'a str),
     TeamCreate(&'a str),
     Membership(&'a str, &'a str),
     GrantCreate(&'a str),
@@ -65,6 +71,8 @@ impl<'a> Route<'a> {
         use Route::*;
         Some(match parts {
             ["", "v1", "admin", "networks", id, "access-subjects"] => Inventory(id),
+            ["", "v1", "admin", "networks", id, "access-plan"] => PlanAccess(id),
+            ["", "v1", "admin", "networks", id, "access-apply"] => ApplyAccess(id),
             ["", "v1", "admin", "networks", id, "private-dns"] => PrivateDns(id),
             ["", "v1", "admin", "networks", id, "endpoint-statuses"] => EndpointStatuses(id),
             ["", "v1", "admin", "networks", id, "topology"] => Topology(id),
@@ -104,6 +112,9 @@ impl<'a> Route<'a> {
             ["", "v1", "admin", "nodes", id, "location"] => NodeLocation(id),
             ["", "v1", "admin", "networks", id, "routes"] => ListRoutes(id),
             ["", "v1", "admin", "routes", "assign"] => AssignSubnet,
+            ["", "v1", "admin", "networks", id, "enrollment-tokens"] => Invitations(id),
+            ["", "v1", "admin", "enrollment-tokens", id, "revoke"] => CancelInvitation(id),
+            ["", "v1", "admin", "routes", id, "reject"] => RejectAdvertisement(id),
             ["", "v1", "admin", "routes", id, "approve"] => ApproveAdvertisement(id),
             ["", "v1", "admin", "routes", id, "withdraw"] => WithdrawAdvertisement(id),
             ["", "v1", "admin", "networks", id, "certificates"] => Certificates(id),
@@ -139,6 +150,7 @@ impl<'a> Route<'a> {
                 "restore",
             ] => RestorePolicy(id, revision),
             ["", "v1", "admin", "networks", id, "users"] => UserCreate(id),
+            ["", "v1", "admin", "users", id, "offboard"] => OffboardUser(id),
             ["", "v1", "admin", "users", id] => UserUpdate(id),
             ["", "v1", "admin", "networks", id, "teams"] => TeamCreate(id),
             ["", "v1", "admin", "teams", id, "members", user] => Membership(id, user),
@@ -160,6 +172,7 @@ impl<'a> Route<'a> {
             Self::Inventory(_)
             | Self::PrivateDns(_)
             | Self::PolicyHistory(_)
+            | Self::Invitations(_)
             | Self::ListRoutes(_)
             | Self::Certificates(_)
             | Self::EndpointStatuses(_)
@@ -173,17 +186,22 @@ impl<'a> Route<'a> {
             Self::AclRule(_) => "DELETE, PUT",
             Self::UserCreate(_)
             | Self::AssignSubnet
+            | Self::RejectAdvertisement(_)
+            | Self::CancelInvitation(_)
             | Self::ApproveAdvertisement(_)
             | Self::WithdrawAdvertisement(_)
             | Self::RevokeCertificate(..)
             | Self::RevokeNode(_)
             | Self::IssueNodeRecovery(_)
             | Self::RelayDisable(_)
+            | Self::PlanAccess(_)
+            | Self::ApplyAccess(_)
             | Self::PolicyPreview(_)
             | Self::Diagnostics(_)
             | Self::AdvanceFleetUpdate(..)
             | Self::AcknowledgeAlert(..)
             | Self::RestorePolicy(..)
+            | Self::OffboardUser(_)
             | Self::TeamCreate(_)
             | Self::GrantCreate(_)
             | Self::ResourceCreate(_)
@@ -274,7 +292,7 @@ struct AclUpdateForm {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PolicyRestoreForm {
+struct EpochForm {
     expected_configuration_epoch: i64,
 }
 #[derive(Default, Deserialize)]
@@ -348,7 +366,10 @@ pub(super) async fn handle(
         route,
         Route::NodeLocation(_) | Route::AdvanceFleetUpdate(..) | Route::AcknowledgeAlert(..)
     );
-    let access = if matches!(route, Route::PolicyPreview(_) | Route::Diagnostics(_)) {
+    let access = if matches!(
+        route,
+        Route::PlanAccess(_) | Route::PolicyPreview(_) | Route::Diagnostics(_)
+    ) {
         BrowserAccess::Query
     } else if matches!(*req.method(), Method::GET | Method::HEAD) {
         BrowserAccess::Read
@@ -373,6 +394,25 @@ pub(super) async fn handle(
     let proof = (access != BrowserAccess::Read)
         .then(|| csrf_proof(req.headers()).filter(|_| crate::origin::same_origin(req.headers())))
         .flatten();
+    let expected_epoch = if access == BrowserAccess::Write {
+        let mut epoch = None;
+        for (key, value) in form_urlencoded::parse(req.uri().query().unwrap_or_default().as_bytes())
+        {
+            if key != "expected_configuration_epoch" || epoch.is_some() {
+                return Err(malformed("expected one configuration epoch"));
+            }
+            epoch = Some(
+                value
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or(malformed("invalid configuration epoch"))?,
+            );
+        }
+        epoch
+    } else {
+        None
+    };
     let provider = state.locations.as_ref().map(|db| db.provider());
     let action = decode(route, req, put, provider)
         .await
@@ -386,11 +426,17 @@ pub(super) async fn handle(
         let mut store = SessionStore::open(&state.database)?;
         Ok(match auth {
             super::Credential::Session(token) => {
-                let reply = store.browser_access(&token, proof.as_deref(), access, action)?;
+                let reply = store.browser_access(
+                    &token,
+                    proof.as_deref(),
+                    access,
+                    expected_epoch,
+                    action,
+                )?;
                 (reply.list, Some((reply.id, reply.idle, reply.absolute)))
             }
             super::Credential::Bearer(header) => (
-                store.bearer_access(&header, state.root.as_deref(), action)?,
+                store.bearer_access_if(&header, state.root.as_deref(), expected_epoch, action)?,
                 None,
             ),
         })
@@ -418,6 +464,8 @@ async fn decode(
 ) -> Result<Action, Failure> {
     Ok(match route {
         Route::Inventory(net) => Action::Inventory(parse(net)?),
+        Route::PlanAccess(net) => Action::PlanAccess(parse(net)?, required_json_form(req).await?),
+        Route::ApplyAccess(net) => Action::ApplyAccess(parse(net)?, required_json_form(req).await?),
         Route::PrivateDns(net) => Action::PrivateDns(parse(net)?),
         Route::OperationalAlerts(net) => Action::OperationalAlerts(parse(net)?),
         Route::AcknowledgeAlert(net, id) => Action::AcknowledgeAlert(parse(net)?, parse(id)?),
@@ -472,7 +520,7 @@ async fn decode(
                 .ok()
                 .filter(|count| *count > 0)
                 .ok_or_else(|| malformed("invalid revision"))?;
-            let form = required_json_form::<PolicyRestoreForm>(req).await?;
+            let form = required_json_form::<EpochForm>(req).await?;
             Action::RestorePolicy(parse(net)?, revision, form.expected_configuration_epoch)
         }
         Route::EndpointStatuses(net) => Action::EndpointStatuses(
@@ -524,6 +572,25 @@ async fn decode(
                 },
             )
         }
+        Route::Invitations(net) => {
+            let query = req.uri().query().unwrap_or_default();
+            let mut after = None;
+            let mut has_limit = false;
+            for (key, value) in form_urlencoded::parse(query.as_bytes()) {
+                match key.as_ref() {
+                    "after" if after.is_none() => after = Some(parse(&value)?),
+                    "limit" if !has_limit => has_limit = true,
+                    _ => return Err(malformed("expected a single limit and after token ID")),
+                }
+            }
+            Action::ListInvitations(
+                parse(net)?,
+                super::query_limit(Some(query)).map_err(|_| malformed("invalid limit"))?,
+                after,
+            )
+        }
+        Route::CancelInvitation(id) => Action::CancelInvitation(parse(id)?),
+        Route::RejectAdvertisement(id) => Action::RejectRoute(parse(id)?),
         Route::ApproveAdvertisement(id) => Action::ApproveRoute(parse(id)?),
         Route::WithdrawAdvertisement(id) => Action::WithdrawRoute(parse(id)?),
         Route::Certificates(net) => Action::ListCertificates(
@@ -611,6 +678,10 @@ async fn decode(
         }
         Route::TeamCreate(net) => {
             Action::CreateTeam(parse(net)?, json_form::<NameForm>(req).await?.name)
+        }
+        Route::OffboardUser(id) => {
+            let form = required_json_form::<EpochForm>(req).await?;
+            Action::OffboardUser(parse(id)?, form.expected_configuration_epoch)
         }
         Route::UserUpdate(id) => Action::SetUserEnabled(parse(id)?, enabled(req).await?),
         Route::Membership(team, user) => Action::SetMember(parse(team)?, parse(user)?, put),
@@ -700,6 +771,14 @@ pub(super) fn failure(e: anyhow::Error) -> Failure {
                 S::NOT_FOUND,
                 "ERROR_CODE_MALFORMED",
                 "record not found",
+                false,
+            );
+        }
+        Some(AccessError::Stale) => {
+            return Failure(
+                S::CONFLICT,
+                "ERROR_CODE_PERMISSION_DENIED",
+                "The network configuration changed. Refresh and review the changes before retrying.",
                 false,
             );
         }

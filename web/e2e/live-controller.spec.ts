@@ -4,16 +4,22 @@ const liveURL = process.env.LANEWAY_LIVE_E2E_URL
 const username = process.env.LANEWAY_LIVE_E2E_USERNAME
 const password = process.env.LANEWAY_LIVE_E2E_PASSWORD
 const requestedNetworkId = process.env.LANEWAY_LIVE_E2E_NETWORK_ID
+const pin = process.env.LANEWAY_LIVE_E2E_LOCAL_PIN
 const controllerHost = liveURL ? new URL(liveURL).host : ''
 
 // This file handles real credentials and one-time secrets. Never persist a
 // browser recording or failure capture containing them.
-test.use({ baseURL: liveURL, ignoreHTTPSErrors: true, trace: 'off', screenshot: 'off', video: 'off' })
+test.use({
+  baseURL: liveURL, trace: 'off', screenshot: 'off', video: 'off',
+  launchOptions: pin && liveURL && new URL(liveURL).hostname === '127.0.0.1'
+    ? { args: [`--ignore-certificate-errors-spki-list=${pin}`] } : {},
+})
 
 test.describe('live controller console', () => {
-  test.skip(!liveURL || !username || !password, 'Set LANEWAY_LIVE_E2E_URL, LANEWAY_LIVE_E2E_USERNAME, and LANEWAY_LIVE_E2E_PASSWORD to run against a controller.')
+  test.skip(!liveURL || !username || !password || !pin, 'Run the disposable controller test from web/scripts/live-controller.mjs.')
 
   test('authenticates with a browser session, loads real inventory, and issues real one-time credentials', async ({ page }) => {
+    expect(new URL(liveURL!).hostname).toEqual('127.0.0.1')
     await page.addInitScript(() => {
       window.localStorage.setItem('laneway-console-admin-token', 'legacy-secret')
       window.sessionStorage.setItem('laneway-console-operator', 'Legacy Name')
@@ -31,9 +37,11 @@ test.describe('live controller console', () => {
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
     await expect(page.getByLabel('Signed in administrator')).toContainText(username!)
     await expect(page.getByRole('note', { name: 'Demo data notice' })).toHaveCount(0)
-    const networksResponse = await page.request.get('/v1/admin/networks?limit=100')
-    expect(networksResponse.ok()).toBeTruthy()
-    const networkResult = await networksResponse.json() as { networks: Array<{ network_id: string; name: string }> }
+    const networkResult = await page.evaluate(async () => {
+      const response = await fetch('/v1/admin/networks?limit=100')
+      if (!response.ok) throw new Error(`Inventory returned ${response.status}`)
+      return response.json()
+    }) as { networks: Array<{ network_id: string; name: string }> }
     expect(networkResult.networks.length).toBeGreaterThan(0)
     const selectedNetwork = requestedNetworkId
       ? networkResult.networks.find((network) => network.network_id === requestedNetworkId)
@@ -41,20 +49,75 @@ test.describe('live controller console', () => {
     expect(selectedNetwork).toBeDefined()
     await expect(page.getByText(selectedNetwork!.name, { exact: false }).first()).toBeVisible()
 
+    const suffix = Date.now()
+    const durable = `live-e2e-${suffix}`
+    const device = `live-e2e-user-${suffix}`
     await page.goto('/nodes/new')
-    await page.getByLabel('Node name').fill(`live-e2e-${Date.now()}`)
+    await page.getByLabel('Node name').fill(durable)
     await page.getByRole('button', { name: 'Issue token' }).click()
     await expect(page).toHaveURL(/\/nodes\/new\/token$/)
     await expect(page.getByText(`sudo laneway node install ${controllerHost} --token-file ./laneway.code`, { exact: false })).toBeVisible()
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Token unavailable' })).toBeVisible()
 
+    const network = `/v1/admin/networks/${selectedNetwork!.network_id}`
+    const denied = await page.evaluate(async path => (await fetch(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Missing CSRF' }),
+    })).status, `${network}/teams`)
+    expect(denied).toBe(403)
+
+    const catalog = await page.context().newPage()
+    const service = `Web ${suffix}`
+    async function prepareService() {
+      await catalog.goto('/access/catalog')
+      await catalog.getByRole('button', { name: 'Add resource or service' }).click()
+      await catalog.getByLabel('Type', { exact: true }).selectOption('service')
+      await catalog.getByLabel('Name', { exact: true }).fill(service)
+      await catalog.getByLabel('Ports', { exact: true }).fill('443')
+    }
+    await prepareService()
     await page.goto('/users/new')
-    await page.getByLabel('Requested node name').fill(`live-e2e-user-${Date.now()}`)
+    await page.getByLabel('Name', { exact: true }).fill(`Person ${suffix}`)
+    await page.getByRole('button', { name: 'Create user' }).click()
+    await expect(page.getByRole('link', { name: 'Enroll node' })).toBeVisible()
+
+    const conflict = catalog.waitForResponse(response => response.url().includes('/services?expected_configuration_epoch='))
+    await catalog.getByRole('button', { name: 'Create service' }).click()
+    expect((await conflict).status()).toBe(409)
+    await expect(catalog.getByText(/network configuration changed/i)).toBeVisible()
+    await prepareService()
+    // Lose the response after commit. Reloading must reveal the saved service.
+    await catalog.route('**/services?expected_configuration_epoch=*', async route => {
+      const saved = await route.fetch()
+      expect(saved.ok()).toBe(true)
+      await route.abort('connectionfailed')
+    }, { times: 1 })
+    await catalog.getByRole('button', { name: 'Create service' }).click()
+    await expect(catalog.getByText(/refresh and check what was saved/i)).toBeVisible()
+    await catalog.reload()
+    await expect(catalog.getByText(service, { exact: true })).toHaveCount(1)
+    await catalog.close()
+
+    await page.reload()
+    await page.getByRole('link', { name: 'Enroll node' }).click()
+    await page.getByLabel('Device name').fill(device)
+    await page.getByLabel('Enrollment', { exact: true }).selectOption('ephemeral')
     await page.getByLabel('Lease duration (hours)').fill('24')
     await page.getByRole('button', { name: 'Issue token' }).click()
-    await expect(page).toHaveURL(/\/users\/new\/token$/)
+    await expect(page).toHaveURL(/\/users\/[0-9a-f]+\/enroll\/token$/)
     await expect(page.getByText(`laneway connect ${controllerHost} --ephemeral --token-file ./laneway.code`, { exact: false })).toBeVisible()
+
+    await page.goto('/users')
+    await page.getByText('Enrollment invitations', { exact: true }).click()
+    for (const name of [device, durable]) {
+      const row = page.locator('.access-grant-row').filter({ has: page.getByText(name, { exact: true }) })
+      page.once('dialog', dialog => dialog.accept())
+      const revoked = page.waitForResponse(response => response.url().endsWith('/revoke'))
+      await row.getByRole('button', { name: 'Cancel invitation' }).click()
+      expect((await revoked).ok()).toBe(true)
+      await expect(page.getByRole('button', { name: 'Refresh invitations' })).toBeEnabled()
+      await expect(row).toHaveCount(0)
+    }
 
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page).toHaveURL(/\/sign-in$/)

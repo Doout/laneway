@@ -15,6 +15,9 @@ struct MenuPanel: View {
         Menu {
           Toggle(
             "Open at login", isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() }))
+          Toggle(
+            "Connection alerts", isOn: Binding(get: { model.alerts }, set: model.setAlerts))
+            .disabled(model.requestingAlerts)
           if !model.networks.isEmpty {
             Button("Add network…") { model.pairingVisible = true }.disabled(busy)
             Button("Forget network…", role: .destructive) { model.forget() }.disabled(busy)
@@ -102,15 +105,17 @@ struct MenuPanel: View {
       Text("Open a private service in your browser or another app to check access.")
         .fixedSize(horizontal: false, vertical: true)
       DisclosureGroup("Connection details") {
-        LabeledContent("Path", value: report.path == "direct" ? "Direct" : "Relay")
-        LabeledContent("Routes", value: String(report.routes ?? 0))
+        ConnectionDetails(report: report)
       }.foregroundStyle(.secondary)
+    } else if model.phase == .recovering {
+      Text("Waiting for a fresh connection check. If this continues, check your internet connection, then disconnect and reconnect.")
+        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     } else if model.phase == .starting {
       Text("Approve the network request when macOS asks.")
         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
     if busy {
-      Button(active ? "Disconnect" : "Cancel", action: model.stop)
+      Button(active || model.phase == .recovering ? "Disconnect" : "Cancel", action: model.stop)
         .controlSize(.large).disabled(model.phase == .joining || model.phase == .stopping)
     } else {
       action("Connect", model.connect)
@@ -129,5 +134,56 @@ struct MenuPanel: View {
   private func action(_ title: String, _ run: @escaping () -> Void) -> some View {
     Button(action: run) { Text(title).frame(maxWidth: .infinity) }
       .buttonStyle(.borderedProminent).controlSize(.large)
+  }
+}
+
+private struct ConnectionDetails: View {
+  let report: Heartbeat
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      LabeledContent("Path", value: report.transport)
+      LabeledContent("Version", value: report.version ?? "Unavailable")
+      if let network = report.network { identifier("Network", network) }
+      if let device = report.device { identifier("Device", device) }
+      if let expiry = report.configurationExpiry { deadline("Policy valid until", expiry) }
+      if let expiry = report.sessionExpiry, expiry > 0 { deadline("Session ends", expiry) }
+      if let expiry = report.certificateExpiry { deadline("Certificate expires", expiry) }
+      if report.renewalDue == true {
+        Label("Certificate renewal due", systemImage: "exclamationmark.triangle")
+      }
+      if let addresses = report.addresses, !addresses.isEmpty {
+        Text("Assigned addresses").font(.headline)
+        Text(addresses.joined(separator: ", ")).textSelection(.enabled)
+      }
+      Text("Selected routes (\(report.routes ?? 0))").font(.headline)
+      if let prefixes = report.prefixes, !prefixes.isEmpty {
+        ScrollView {
+          Text(prefixes.joined(separator: "\n")).font(.body.monospaced())
+            .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+        }.frame(maxHeight: 82)
+      }
+      DisclosureGroup("Review support summary") {
+        Text(report.supportSummary).frame(maxWidth: .infinity, alignment: .leading)
+          .textSelection(.enabled)
+        Button("Copy summary") {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(report.supportSummary, forType: .string)
+        }
+      }
+    }.padding(.top, 8)
+  }
+
+  private func identifier(_ label: String, _ value: String) -> some View {
+    LabeledContent(label) {
+      Text(value).font(.caption.monospaced()).textSelection(.enabled)
+    }
+  }
+
+  private func deadline(_ label: String, _ seconds: Int) -> some View {
+    LabeledContent(
+      label,
+      value: Date(timeIntervalSince1970: Double(seconds))
+        .formatted(date: .abbreviated, time: .standard))
   }
 }

@@ -160,6 +160,8 @@ struct Status {
     node_id: String,
     selected_path: String,
     selected_routes: Vec<String>,
+    overlay_addresses: Vec<String>,
+    product_version: String,
     controller: Lease,
 }
 #[derive(Deserialize)]
@@ -167,6 +169,7 @@ struct Lease {
     configuration_lease_expired: bool,
     configuration_lease_valid_until_unix_seconds: u64,
     certificate_not_after_unix_seconds: u64,
+    certificate_renewal_needed: bool,
     identity_lease_expires_at_unix_seconds: u64,
 }
 
@@ -200,6 +203,9 @@ impl Status {
 pub(super) async fn report(socket: PathBuf, network: Id, node: Id) {
     loop {
         let result = tokio::time::timeout(Duration::from_secs(2), async {
+            // Date the query before reading the socket. A request in flight at
+            // sleep must not count as a fresh observation after wake.
+            let observed = now()?;
             let client = super::local::client(&socket, Some(socket.clone()))?;
             let response = client
                 .get("http://localhost/v1/status")
@@ -209,12 +215,18 @@ pub(super) async fn report(socket: PathBuf, network: Id, node: Id) {
             let status: Status =
                 serde_json::from_slice(&super::admin::response_body(response).await?)?;
             ensure!(status.current(network, node, now()?), "inactive");
-            Ok::<_, anyhow::Error>(status)
+            Ok::<_, anyhow::Error>((observed, status))
         })
         .await;
-        let message = if let Ok(Ok(status)) = result {
+        let message = if let Ok(Ok((observed, status))) = result {
             serde_json::json!({"path":status.selected_path,"routes":status.selected_routes.len(),
-                "until":status.deadline()})
+                "observed":observed, "until":status.deadline(), "version":status.product_version,
+                "network": status.network_id, "device":status.node_id,
+                "addresses":status.overlay_addresses, "prefixes":status.selected_routes,
+                "configurationExpiry":status.controller.configuration_lease_valid_until_unix_seconds,
+                "certificateExpiry":status.controller.certificate_not_after_unix_seconds,
+                "renewalDue":status.controller.certificate_renewal_needed,
+                "sessionExpiry":status.controller.identity_lease_expires_at_unix_seconds})
         } else {
             serde_json::json!({"path":"waiting"})
         };
@@ -269,10 +281,13 @@ mod tests {
             node_id: node.to_string(),
             selected_path: "relay-quic".into(),
             selected_routes: vec![],
+            overlay_addresses: vec![],
+            product_version: "1.0".into(),
             controller: Lease {
                 configuration_lease_expired: false,
                 configuration_lease_valid_until_unix_seconds: 20,
                 certificate_not_after_unix_seconds: 25,
+                certificate_renewal_needed: false,
                 identity_lease_expires_at_unix_seconds: 0,
             },
         };

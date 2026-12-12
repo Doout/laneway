@@ -18,9 +18,35 @@ file manager or SSH client.
    site your administrator shared. **Connected** means Laneway has a working
    network path and a valid policy. It cannot tell you whether the site is up.
 
+Open **Connection details** to see which network and device are in use,
+the addresses and routes the daemon selected, and when the policy and
+certificate expire. The path distinguishes direct traffic, QUIC relay and
+TCP fallback. If the daemon stops reporting, these details disappear.
+
+For help, open **Review support summary**. Check the text before copying it.
+The summary includes the version, path, route count and certificate renewal
+status. Addresses, network and device IDs, route prefixes and secrets stay
+out of the summary. Nothing is sent automatically.
+
 Click the shield to disconnect or switch networks. Settings lets you add a
 network or open Laneway at login. The app starts disconnected. It tries to
-restore a lost connection while the session is active. Quitting ends the session.
+restore a lost connection while the session is active.
+
+After sleep, the menu clears the connection details. It waits for a new
+report from the runtime before showing **Connected** again. Reports expire
+after four seconds or when the policy, certificate or session expires,
+whichever comes first. Install the app and runtime from the same package.
+An older runtime may omit the report time and leave the menu waiting.
+
+Turn on **Connection alerts** in Settings to get a local notification if a
+connection ends unexpectedly, cleanup fails or reconnection takes more
+than ten seconds. After a prolonged interruption, Laneway also tells you
+when the connection returns. Alerts omit network names and addresses.
+
+Quitting asks the runtime to disconnect first. If cleanup fails, the menu
+stays open and warns you. If disconnecting takes more than 15 seconds,
+Laneway cancels the quit request and waits for the runtime to finish.
+Ask your administrator to check private routes if the warning persists.
 
 If you quit before joining, send your new pairing code and ask for another
 link. The old link needs the private key that Laneway discarded when you quit.

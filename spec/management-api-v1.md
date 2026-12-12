@@ -149,16 +149,67 @@ implementation details: clients must not decode, alter, or transfer them
 between scopes. Invalid, empty, repeated, or out-of-scope cursors fail as
 malformed requests rather than silently restarting pagination.
 
-The gateway-specific `If-Match` rules are documented above. Management v1
-otherwise has no entity tags, write preconditions, or idempotency-key header. Two operations have narrower documented replay behavior:
-repeating the same root-token rotation journal step is idempotent, and route
-assignment may return the existing exact active route. These behaviors do not
-create a general retry guarantee for other mutations.
+## Configuration changes and enrollment
+
+For writes that list `expected_configuration_epoch` in OpenAPI, pass the
+network's last observed `configuration_epoch` as that query parameter. The
+controller checks it after authorization in the same transaction as the
+write. HTTP 409 means you need to read the network again and review the
+conflict. Where the parameter is optional, omitting it preserves existing
+clients' unconditional writes. Gateway operations use their own `If-Match` contract.
+
+`POST /users/{user_id}/offboard` requires `expected_configuration_epoch`
+in the JSON body. It requires `acl.manage`, `node.manage` and
+`enrollment.issue` in the user's network. The controller disables the
+user, revokes their enrolled nodes and certificates, releases addresses,
+withdraws routes, cancels pending invitations and removes memberships
+and direct grants. The audit log records each revoked node and a summary
+of the other changes. The controller rejects credential reuse on commit.
+Peers with cached policy can keep forwarding until they receive the change
+or their configuration lease expires. Administrator accounts are separate.
+
+`GET /networks/{network_id}/enrollment-tokens` requires `node.read`.
+It returns metadata in descending token ID order. Pass `next_after` as
+`after` to continue. Each page reflects current state. New invitations may
+appear before the cursor, so refresh from the beginning to see them.
+`POST /enrollment-tokens/{token_id}/revoke` requires `enrollment.issue`.
+It removes a pending token and records the revocation. A consumed token
+requires revoking the enrolled device instead.
+
+`POST /routes/{route_id}/reject` requires `route.manage`. Only a current
+advertisement can be rejected. A rejected advertisement cannot be approved
+or withdrawn. Administrative route assignment still takes effect immediately.
+
+There is no general idempotency key. Retrying a root-token rotation journal
+step is idempotent. Route assignment may return an existing exact active
+route. Check the current state before retrying other mutations.
 
 Enrollment-token expiry must be strictly in the future and no more than 30
 days after the controller's current time. Bootstrap-bundle expiry must be
 strictly in the future and no more than 10 minutes after the controller's
 current time.
+
+## Access manifests
+
+`POST /networks/{network_id}/access-plan` requires `acl.read`. It returns
+the differences between the network and a v1 manifest, without changing
+the network. Browser requests require CSRF protection for both operations.
+`POST /networks/{network_id}/access-apply` also requires `acl.manage`
+and the `expected_configuration_epoch` query parameter. A stale epoch
+returns 409. Both operations use a single database transaction.
+
+Each list accepts up to 128 distinct relationships. A membership identifies
+a team and user. A grant identifies a user or team, a resource and a service.
+`present` sets the desired state. Omitted relationships stay unchanged.
+The response lists only changes, in input order within each list. Apply
+records the actor for each change. Any failure rolls back the entire batch.
+Reapplying at the current epoch returns `changed: false` and leaves the
+epoch unchanged if the listed relationships already match.
+
+The [CLI](../docs/operations.md#review-and-apply-team-access) adds a
+SHA-256 digest of the input file to the response and checks that digest
+locally before applying. The server does not require a signed plan or
+enforce a separate reviewer.
 
 ## Responses, correlation, and session renewal
 

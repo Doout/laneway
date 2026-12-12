@@ -1,6 +1,7 @@
 import AppKit
 import ServiceManagement
 import SwiftUI
+import UserNotifications
 
 @MainActor
 final class Connection: ObservableObject {
@@ -23,14 +24,20 @@ final class Connection: ObservableObject {
   @Published var pairingVisible = false
   @Published var copied = false
   @Published var login = SMAppService.mainApp.status == .enabled
-  @Published var heartbeat: Heartbeat?
+  @Published private(set) var alerts = UserDefaults.standard.bool(forKey: "connectionAlerts")
+  @Published private(set) var requestingAlerts = false
+  @Published private(set) var heartbeat: Heartbeat?
   @Published var ready = false
   private var process: Process?
   private var owner: FileHandle?
-  private var lastUpdate = Date.distantPast
+  private var wake = Date.distantPast
+  private var sleeping = false
   private var received = false
   private var monitor: Task<Void, Never>?
+  private var interruption: Task<Void, Never>?
+  private var reportedInterruption = false
   var onChange: (() -> Void)?
+  var onStopped: ((Bool) -> Void)?
 
   func load() async {
     do {
@@ -108,6 +115,7 @@ final class Connection: ObservableObject {
     guard ready, phase == .idle, networks.contains(selected) else { return }
     message = nil
     received = false
+    wake = .distantPast
     phase = .starting
     do {
       let child = try Runtime.command(["desktop", "connect", selected])
@@ -127,7 +135,7 @@ final class Connection: ObservableObject {
             guard let self, child === self.process, self.phase != .stopping else { break }
             self.update(try? JSONDecoder().decode(Heartbeat.self, from: Data(line.utf8)))
           }
-        } catch { if self?.process === child { self?.update(nil) } }
+        } catch { if self?.process === child && self?.phase != .stopping { self?.update(nil) } }
       }
     } catch {
       phase = .idle
@@ -137,28 +145,50 @@ final class Connection: ObservableObject {
   }
 
   private func update(_ report: Heartbeat?) {
-    lastUpdate = .now
-    if let report, report.valid(at: lastUpdate) {
+    if !sleeping, let report, report.valid(at: .now, since: wake) {
+      interruption?.cancel()
+      interruption = nil
+      if reportedInterruption { notify("The private connection is back.") }
+      reportedInterruption = false
       received = true
       heartbeat = report
       phase = .active
     } else {
       heartbeat = nil
       phase = received ? .recovering : .starting
+      if received && alerts && !sleeping && interruption == nil {
+        interruption = Task { [weak self] in
+          do { try await Task.sleep(for: .seconds(10)) } catch { return }
+          guard let self, phase == .recovering, alerts, !sleeping else { return }
+          reportedInterruption = true
+          notify("Laneway is still trying to reconnect. Check your internet connection.")
+        }
+      }
     }
     onChange?()
   }
 
   func checkFreshness() {
-    if phase == .active
-      && (abs(lastUpdate.timeIntervalSinceNow) > 4 || heartbeat?.valid(at: .now) != true)
-    {
+    if phase == .active && heartbeat?.valid(at: .now, since: wake) != true {
       update(nil)
     }
   }
 
+  func sleepChanged(_ asleep: Bool) {
+    sleeping = asleep
+    if asleep {
+      interruption?.cancel()
+      interruption = nil
+    } else {
+      wake = .now
+    }
+    if phase == .active { update(nil) }
+  }
+
   func stop() {
     guard process != nil else { return }
+    interruption?.cancel()
+    interruption = nil
     phase = .stopping
     heartbeat = nil
     try? owner?.close()
@@ -171,17 +201,57 @@ final class Connection: ObservableObject {
     let requested = phase == .stopping
     monitor?.cancel()
     monitor = nil
+    interruption?.cancel()
+    interruption = nil
+    reportedInterruption = false
     process = nil
     owner = nil
     heartbeat = nil
     phase = .idle
-    if !requested || child.terminationStatus != 0 {
+    let clean = requested && child.terminationReason == .exit && child.terminationStatus == 0
+    if clean {
+      message = nil
+    } else {
+      notify(requested ? "Check that private routes were removed." : "The private connection ended.")
       message =
         requested
         ? "Laneway could not confirm that it removed the private routes. Ask your administrator to check."
         : "Connection ended. Check your internet connection and try again. If it keeps happening, ask your administrator to check access."
     }
     onChange?()
+    let callback = onStopped
+    onStopped = nil
+    callback?(clean)
+  }
+
+  func setAlerts(_ enabled: Bool) {
+    guard !requestingAlerts else { return }
+    if !enabled {
+      alerts = false
+      UserDefaults.standard.set(false, forKey: "connectionAlerts")
+      interruption?.cancel()
+      interruption = nil
+      reportedInterruption = false
+      UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["connection"])
+      return
+    }
+    requestingAlerts = true
+    Task {
+      defer { requestingAlerts = false }
+      let center = UNUserNotificationCenter.current()
+      alerts = (try? await center.requestAuthorization(options: [.alert])) == true
+      UserDefaults.standard.set(alerts, forKey: "connectionAlerts")
+      if !alerts { message = "Allow notifications for Laneway in System Settings to receive alerts." }
+    }
+  }
+
+  private func notify(_ text: String) {
+    guard alerts else { return }
+    let content = UNMutableNotificationContent()
+    content.title = "Laneway"
+    content.body = text
+    let request = UNNotificationRequest(identifier: "connection", content: content, trigger: nil)
+    UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
   }
 
   func forget() {

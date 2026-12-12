@@ -1,0 +1,8 @@
+.activation { border-block-start: 1px solid var(--border); font-size: .84rem; }
+.activation summary { padding: 14px 0; font-weight: 600; cursor: pointer; }
+.activation ol { padding-inline-start: 24px; margin: 2px 0 18px; }
+.activation li, .activation article { padding: 8px 0; }
+.activation article { border-block-end: 1px solid var(--border); }
+.activation p { color: var(--muted); margin: 4px 0; line-height: 1.5; }
+.activation a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.activation code { display: block; padding: 10px; margin-top: 8px; background: var(--sidebar); user-select: all; overflow-wrap: anywhere; }

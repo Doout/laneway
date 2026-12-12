@@ -1,3 +1,4 @@
+mod audit_export;
 use std::{
     fs::File,
     io::{Read, Write},
@@ -90,6 +91,31 @@ pub(super) enum Operation {
         network_id: Id,
         #[arg(long, action = ArgAction::Set, num_args = 0..=1, require_equals = true, default_missing_value = "true", default_value_t = false)]
         json: bool,
+        #[command(flatten)]
+        bearer: Bearer,
+    },
+    /// Compare the listed memberships and resource grants with the network.
+    AccessPlan {
+        #[arg(long)]
+        file: PathBuf,
+        #[command(flatten)]
+        bearer: Bearer,
+    },
+    /// Apply the reviewed access manifest at the planned configuration epoch.
+    AccessApply {
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        expected_configuration_epoch: u64,
+        #[arg(long)]
+        manifest_sha256: String,
+        #[command(flatten)]
+        bearer: Bearer,
+    },
+    /// Export all matching audit pages to a new private NDJSON file.
+    AuditExport {
+        #[command(flatten)]
+        options: audit_export::Options,
         #[command(flatten)]
         bearer: Bearer,
     },
@@ -335,6 +361,12 @@ pub(super) enum Route {
         bearer: Bearer,
     },
     Approve {
+        #[arg(long)]
+        route_id: Id,
+        #[command(flatten)]
+        bearer: Bearer,
+    },
+    Reject {
         #[arg(long)]
         route_id: Id,
         #[command(flatten)]
@@ -633,6 +665,12 @@ pub(super) async fn run(connection: Connection, operation: Operation) -> Result<
             format!("/v1/admin/routes/{route_id}/approve"),
             None,
         ),
+        Route(self::Route::Reject { route_id, bearer }) => (
+            Auth::Bearer(bearer),
+            POST,
+            format!("/v1/admin/routes/{route_id}/reject"),
+            None,
+        ),
         Route(self::Route::Withdraw { route_id, identity }) => (
             Auth::Node(identity),
             DELETE,
@@ -674,10 +712,76 @@ pub(super) async fn run(connection: Connection, operation: Operation) -> Result<
             let client = Client::new(connection, Auth::Bearer(bearer))?;
             return super::inventory::overview(&client, network_id, json).await;
         }
+        AccessPlan { file, bearer } => {
+            return access_manifest(connection, bearer, &file, None).await;
+        }
+        AccessApply {
+            file,
+            bearer,
+            expected_configuration_epoch,
+            manifest_sha256,
+        } => {
+            return access_manifest(
+                connection,
+                bearer,
+                &file,
+                Some((expected_configuration_epoch, manifest_sha256)),
+            )
+            .await;
+        }
+        AuditExport { options, bearer } => {
+            let client = Client::new(connection, Auth::Bearer(bearer))?;
+            return audit_export::run(&client, options).await;
+        }
         Audit { list, bearer } => list_request(bearer, list, "audit"),
     };
     let client = Client::new(connection, auth)?;
     print_json(&client.request(method, &path, body).await?)
+}
+
+async fn access_manifest(
+    connection: Connection,
+    bearer: Bearer,
+    file: &Path,
+    approval: Option<(u64, String)>,
+) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let bytes = read_file(file, REQUEST_LIMIT)?;
+    let digest = hex::encode(Sha256::digest(&bytes));
+    let manifest: laneway_protocol::access::Manifest =
+        serde_json::from_slice(&bytes).context("invalid access manifest")?;
+    let network = manifest.network_id.parse::<Id>()?;
+    ensure!(manifest.version == 1, "expected a v1 access manifest");
+    let apply = approval.is_some();
+    let operation = if let Some((epoch, expected)) = approval {
+        ensure!(
+            epoch > 0 && expected == digest,
+            "review the current manifest and configuration epoch before applying"
+        );
+        format!("access-apply?expected_configuration_epoch={epoch}")
+    } else {
+        "access-plan".into()
+    };
+    let client = Client::new(connection, Auth::Bearer(bearer))?;
+    let mut diff = client
+        .request(
+            Method::POST,
+            &format!("/v1/admin/networks/{network}/{operation}"),
+            Some(serde_json::to_value(manifest)?),
+        )
+        .await?;
+    ensure!(
+        diff["version"] == 1
+            && diff["network_id"] == network.to_string()
+            && diff["applied"] == apply
+            && diff["configuration_epoch"].is_u64()
+            && diff["changed"].is_boolean()
+            && diff["memberships"].is_array()
+            && diff["resource_grants"].is_array(),
+        "invalid access diff"
+    );
+    diff["manifest_sha256"] = json!(digest);
+    print_json(&diff)
 }
 
 pub(super) fn print_json(value: &Value) -> Result<()> {
@@ -933,6 +1037,15 @@ impl Client {
         path: &str,
         body: Option<Value>,
     ) -> Result<Value> {
+        self.request_as(method, path, body).await
+    }
+
+    async fn request_as<T: serde::de::DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<T> {
         let mut request = self
             .http
             .request(method, self.origin.join(path)?)

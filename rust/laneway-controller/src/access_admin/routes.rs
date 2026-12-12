@@ -226,6 +226,16 @@ impl Editor<'_, '_> {
         self.record("route.approve", "route", id, json!({}))
     }
 
+    pub(super) fn reject_route(&self, id: Id) -> Result<i64> {
+        let changed = self.tx.execute(
+            "UPDATE routes SET state='rejected' WHERE id=? AND network_id=? AND state='advertised'
+             AND (valid_until IS NULL OR valid_until>?)",
+            (id.as_bytes(), self.net.as_bytes(), self.now),
+        )?;
+        ensure!(changed == 1, AccessError::Conflict);
+        self.record("route.reject", "route", id, json!({}))
+    }
+
     pub(super) fn withdraw_route(&self, id: Id, owner: Option<Id>) -> Result<i64> {
         let (net, node, state): ([u8; 16], [u8; 16], String) = self
             .tx
@@ -244,7 +254,10 @@ impl Editor<'_, '_> {
         } else {
             ensure!(self.net.as_bytes() == &net, AccessError::Missing);
         }
-        ensure!(state != "withdrawn", AccessError::Conflict);
+        ensure!(
+            matches!(state.as_str(), "advertised" | "approved"),
+            AccessError::Conflict
+        );
         self.tx.execute(
             "UPDATE routes SET state='withdrawn',withdrawn_at=? WHERE id=?",
             params![self.now, id.as_bytes()],

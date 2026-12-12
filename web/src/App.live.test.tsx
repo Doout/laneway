@@ -166,10 +166,10 @@ describe('shipped live application authorization', () => {
     {
       page: 'certificates', path: '/security', permission: 'certificate.read', inventoryPath: '/certificates?', responseKey: 'certificates',
       records: [
-        { certificate_id: '4'.repeat(32), network_id: networkId, node_id: '6'.repeat(32), serial: 'valid-serial', not_before_unix_seconds: 1_700_000_000, not_after_unix_seconds: 4_000_000_000, created_at_unix_seconds: 1_700_000_000 },
-        { certificate_id: '5'.repeat(32), network_id: networkId, node_id: '7'.repeat(32), serial: 'expired-serial', not_before_unix_seconds: 1_600_000_000, not_after_unix_seconds: 1_700_000_000, created_at_unix_seconds: 1_600_000_000 },
+        { certificate_id: '4'.repeat(32), network_id: networkId, node_id: '6'.repeat(32), serial: 'ab01ab01', not_before_unix_seconds: 1_700_000_000, not_after_unix_seconds: 4_000_000_000, created_at_unix_seconds: 1_700_000_000 },
+        { certificate_id: '5'.repeat(32), network_id: networkId, node_id: '7'.repeat(32), serial: 'cd02cd02', not_before_unix_seconds: 1_600_000_000, not_after_unix_seconds: 1_700_000_000, created_at_unix_seconds: 1_600_000_000 },
       ],
-      visible: 'valid-serial', hidden: 'expired-serial', filter: 'Valid only',
+      visible: 'ab01ab01', hidden: 'cd02cd02', filter: 'Valid only',
     },
   ])('shows current $page by default and reveals inactive records on request', async ({ page: pageName, path: initialPath, permission, inventoryPath, responseKey, records, visible, hidden, filter }) => {
     vi.stubEnv('MODE', 'live')
@@ -177,9 +177,9 @@ describe('shipped live application authorization', () => {
       const path = String(input)
       if (path.endsWith('/auth/session')) return Promise.resolve(response(session(['network.list', permission])))
       if (path.includes('/networks?')) return Promise.resolve(managementResponse({ networks: [{ network_id: networkId, name: 'Scoped network', ipv4_pool: '100.64.0.0/24', configuration_epoch: 1, created_at_unix_seconds: 1_700_000_000 }] }))
-      if (path.includes(inventoryPath)) return Promise.resolve(managementResponse(inventoryPath === '/access-subjects' ? { users: records, teams: [], memberships: [], grants: [] } : { [responseKey]: records }))
+      if (path.includes(inventoryPath)) return Promise.resolve(managementResponse(inventoryPath === '/access-subjects' ? { users: records, teams: [], memberships: [], grants: [], services: [], resources: [], resource_grants: [] } : { [responseKey]: records }))
       if (path.includes('/acl-rules?')) return Promise.resolve(managementResponse({ acl_rules: [] }))
-      if (path.includes('/access-subjects')) return Promise.resolve(managementResponse({ users: [], teams: [], memberships: [], grants: [] }))
+      if (path.includes('/access-subjects')) return Promise.resolve(managementResponse({ users: [], teams: [], memberships: [], grants: [], services: [], resources: [], resource_grants: [] }))
       throw new Error(`Unexpected request ${path}`)
     }))
 
@@ -218,7 +218,7 @@ describe('shipped live application authorization', () => {
       if (path.includes('/networks?')) return Promise.resolve(managementResponse({ networks: [{ network_id: networkId, name: 'Scoped network', ipv4_pool: '100.64.0.0/24', configuration_epoch: 1, created_at_unix_seconds: 1_700_000_000 }] }))
       if (path.includes('/nodes?')) return Promise.resolve(managementResponse({ nodes: [{ node_id: nodeId, network_id: networkId, name: 'Forwarding node', enabled_capabilities: 16, created_at_unix_seconds: 1_700_000_000, enrollment_class: 'durable' }] }))
       if (path.includes('/routes?')) return Promise.resolve(managementResponse({ routes: assigned ? [route] : [] }))
-      if (path.endsWith('/routes/assign')) {
+      if (path.endsWith('/routes/assign?expected_configuration_epoch=1')) {
         expect(init?.method).toBe('POST')
         assigned = true
         return Promise.resolve(managementResponse(route))
@@ -245,9 +245,9 @@ describe('shipped live application authorization', () => {
       const path = String(input)
       if (path.endsWith('/auth/session')) return Promise.resolve(response(session(['network.list', 'acl.read', 'acl.manage'])))
       if (path.includes('/networks?')) return Promise.resolve(managementResponse({ networks: [{ network_id: networkId, name: 'Scoped network', ipv4_pool: '100.64.0.0/24', configuration_epoch: 1, created_at_unix_seconds: 1_700_000_000 }] }))
-      if (path.includes('/acl-rules?')) return Promise.resolve(managementResponse({ acl_rules: created ? [{ rule_id: ruleId, network_id: networkId, priority: 100, action: 'accept', selector: { destination_prefixes: [{ address: 'ChgAAA==', prefix_length: 16 }], ip_protocol: 'IP_PROTOCOL_TCP', destination_ports: [{ first: 443, last: 443 }] }, description: 'Allow production HTTPS', enabled: true, configuration_epoch: 2 }] : [] }))
-      if (path.includes('/access-subjects')) return Promise.resolve(managementResponse({ users: [], teams: [], memberships: [], grants: [] }))
-      if (path.endsWith(`/networks/${networkId}/acl-rules`)) {
+      if (path.includes('/acl-rules?limit=')) return Promise.resolve(managementResponse({ acl_rules: created ? [{ rule_id: ruleId, network_id: networkId, priority: 100, action: 'accept', selector: { destination_prefixes: [{ address: 'ChgAAA==', prefix_length: 16 }], ip_protocol: 'IP_PROTOCOL_TCP', destination_ports: [{ first: 443, last: 443 }] }, description: 'Allow production HTTPS', enabled: true, configuration_epoch: 2 }] : [] }))
+      if (path.includes('/access-subjects')) return Promise.resolve(managementResponse({ users: [], teams: [], memberships: [], grants: [], services: [], resources: [], resource_grants: [] }))
+      if (path.endsWith(`/networks/${networkId}/acl-rules?expected_configuration_epoch=1`)) {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>
         expect(body).toMatchObject({ description: 'Allow production HTTPS', action: 'accept', priority: 100, selector: { destination_prefixes: [{ address: 'ChgAAA==', prefix_length: 16 }], ip_protocol: 'IP_PROTOCOL_TCP', destination_ports: [{ first: 80, last: 80 }, { first: 443, last: 443 }, { first: 8443, last: 8450 }] } })
         created = true
@@ -271,6 +271,65 @@ describe('shipped live application authorization', () => {
     expect(screen.getByText('TCP · 443')).toBeVisible()
   })
 
+  it('creates a port-scoped service and shows the saved controller record', async () => {
+    vi.stubEnv('MODE', 'live')
+    const service = { service_id: '4'.repeat(32), network_id: networkId, name: 'Web portal', protocol: 'tcp', ports: [{ first: 443, last: 443 }, { first: 8080, last: 8082 }], enabled: true, created_at_unix_seconds: 10, updated_at_unix_seconds: 10 }
+    let created = false
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input)
+      if (path.endsWith('/auth/session')) return response(session(['network.list', 'acl.read', 'acl.manage'], { role: 'operator' }))
+      if (path.includes('/networks?')) return managementResponse({ networks: [{ network_id: networkId, name: 'Home', ipv4_pool: '100.64.0.0/24', configuration_epoch: created ? 2 : 1, created_at_unix_seconds: 10 }] })
+      if (path.includes('/access-subjects')) return managementResponse({ users: [], teams: [], memberships: [], grants: [], resources: [], services: created ? [service] : [], resource_grants: [] })
+      if (path.includes('/acl-rules?')) return managementResponse({ acl_rules: [] })
+      if (path.endsWith(`/networks/${networkId}/services?expected_configuration_epoch=1`) && init?.method === 'POST') {
+        expect(JSON.parse(String(init.body))).toEqual({ name: service.name, protocol: 'tcp', ports: service.ports })
+        created = true
+        return managementResponse(service)
+      }
+      throw new Error(`Unexpected request ${path}`)
+    }))
+    renderPath('/access/catalog')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add resource or service' }))
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'service' } })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Web portal' } })
+    fireEvent.change(screen.getByLabelText('Ports'), { target: { value: '443, 8080-8082' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create service' }))
+    expect(await screen.findByText('TCP 443, 8080-8082')).toBeVisible()
+    expect(screen.getByText('Web portal')).toBeVisible()
+  })
+
+  it('previews a policy change without writing it or claiming service reachability', async () => {
+    vi.stubEnv('MODE', 'live')
+    const node = '4'.repeat(32)
+    const rule = '5'.repeat(32)
+    const writes: string[] = []
+    const current = { configuration_epoch: 3, action: 'accept', default_result: false, destination_node_id: node, destination_ip: '10.2.0.1', matched_rule_id: rule, trace: [{ rule_id: rule, priority: 10, matched: true, action: 'accept' }] }
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input)
+      if (path.endsWith('/auth/session')) return response(session(['network.list', 'node.read', 'acl.read']))
+      if (path.includes('/networks?')) return managementResponse({ networks: [{ network_id: networkId, name: 'Home', ipv4_pool: '100.64.0.0/24', configuration_epoch: 3, created_at_unix_seconds: 10 }] })
+      if (path.includes('/nodes?')) return managementResponse({ nodes: [{ node_id: node, name: 'Laptop', network_id: networkId, enrollment_class: 'remembered', enabled_capabilities: 0, created_at_unix_seconds: 10 }] })
+      if (path.includes('/access-subjects')) return managementResponse({ users: [], teams: [], memberships: [], grants: [], resources: [], services: [], resource_grants: [] })
+      if (path.includes('/acl-rules?')) return managementResponse({ acl_rules: [{ network_id: networkId, rule_id: rule, priority: 10, action: 'accept', selector: { ip_protocol: 'IP_PROTOCOL_TCP' }, description: 'Web access', enabled: true, configuration_epoch: 3 }] })
+      if (init?.method === 'POST') writes.push(path)
+      if (path.endsWith('/diagnostics')) return managementResponse({ policy: current, reachability: 'unknown', checked_at_unix_seconds: 30, findings: [] })
+      if (path.endsWith('/policy-preview')) {
+        expect(JSON.parse(String(init?.body))).toMatchObject({ flow: { source_node_id: node, destination_ip: '10.2.0.1', destination_port: 443 }, proposed_rules: [{ rule_id: rule, enabled: false, selector: { ip_protocol: 'IP_PROTOCOL_TCP' } }] })
+        return managementResponse({ scope: 'manual_acl_with_current_managed_access', current, proposed: { ...current, action: 'deny', default_result: true, trace: [], matched_rule_id: undefined } })
+      }
+      throw new Error(`Unexpected request ${path}`)
+    }))
+    renderPath('/access')
+    fireEvent.click(await screen.findByText('Check a private connection'))
+    fireEvent.change(screen.getByLabelText('Source device'), { target: { value: node } })
+    fireEvent.change(screen.getByLabelText('Destination IP'), { target: { value: '10.2.0.1' } })
+    fireEvent.change(screen.getByLabelText('Preview a change'), { target: { value: rule } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check access' }))
+    expect(await screen.findByText(/Preview · Denied by policy/)).toBeVisible()
+    expect(screen.getByText(/Reachability unverified/)).toBeVisible()
+    expect(writes.map(path => path.split('/').at(-1))).toEqual(['diagnostics', 'policy-preview'])
+  })
+
   it('loads the owner global audit stream once and renders recovery actors without selecting a network', async () => {
     vi.stubEnv('MODE', 'live')
     const secondNetworkId = '5'.repeat(32)
@@ -282,17 +341,23 @@ describe('shipped live application authorization', () => {
         { network_id: networkId, name: 'First network', ipv4_pool: '100.64.0.0/24', configuration_epoch: 1, created_at_unix_seconds: 1_700_000_000 },
         { network_id: secondNetworkId, name: 'Second network', ipv4_pool: '100.65.0.0/24', configuration_epoch: 1, created_at_unix_seconds: 1_700_000_000 },
       ] }))
-      if (path.endsWith('/v1/admin/audit?limit=250')) return Promise.resolve(managementResponse({ events: [{ event_id: '7'.repeat(32), actor_kind: 'recovery_grant', actor_id: recoveryId, action: 'administrator.recover', target_type: 'administrator_session', details: {}, created_at_unix_seconds: 1_700_000_100 }] }))
+      if (path.endsWith('/v1/admin/audit/page?limit=250')) return Promise.resolve(managementResponse({ next_cursor: 'older', events: [{ event_id: '7'.repeat(32), actor_kind: 'recovery_grant', actor_id: recoveryId, action: 'administrator.recover', target_type: 'administrator_session', details: {}, created_at_unix_seconds: 1_700_000_100 }] }))
+      if (path.endsWith('/v1/admin/audit/page?limit=250&cursor=older')) return Promise.resolve(managementResponse({ events: [{ event_id: '8'.repeat(32), actor_kind: 'system', action: 'route.withdraw', target_type: 'route', details: {}, created_at_unix_seconds: 1_700_000_000 }] }))
       throw new Error(`Unexpected request ${path}`)
     })
     vi.stubGlobal('fetch', fetchMock)
     renderPath('/audit')
     expect(await screen.findByText(`Recovery grant · ${recoveryId.slice(0, 8)}…${recoveryId.slice(-4)}`)).toBeVisible()
     expect(screen.getByText(recoveryId)).toBeVisible()
-    expect(screen.getByText('Global')).toBeVisible()
+    expect(screen.getAllByText('Global')[0]).toBeVisible()
     expect(screen.queryByLabelText('Selected network')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Older events' }))
+    expect(await screen.findByText('8'.repeat(32))).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Older events' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Newer events' }))
+    expect(await screen.findByText(recoveryId)).toBeVisible()
     const paths = fetchMock.mock.calls.map(([input]) => String(input))
-    expect(paths.filter((path) => path.endsWith('/v1/admin/audit?limit=250'))).toHaveLength(1)
+    expect(paths.filter((path) => path.endsWith('/v1/admin/audit/page?limit=250'))).toHaveLength(1)
     expect(paths.some((path) => /\/networks\/[0-9a-f]{32}\/audit/.test(path))).toBe(false)
   })
 
@@ -306,7 +371,7 @@ describe('shipped live application authorization', () => {
       if (path.endsWith('/auth/session')) return Promise.resolve(response(session(['network.list', 'enrollment.issue', ...(userId ? ['acl.read'] : [])])))
       if (path.includes('/networks?')) return Promise.resolve(managementResponse({ networks: [{ network_id: networkId, name: 'Scoped network', ipv4_pool: '100.64.0.0/24', configuration_epoch: 1, created_at_unix_seconds: 1_700_000_000 }] }))
       if (path.includes('/acl-rules?')) return Promise.resolve(managementResponse({ acl_rules: [] }))
-      if (path.includes('/access-subjects')) return Promise.resolve(managementResponse({ users: userId ? [{ user_id: userId, network_id: networkId, name: 'Example User', enabled: true, created_at_unix_seconds: 1_700_000_000, updated_at_unix_seconds: 1_700_000_000 }] : [], teams: [], memberships: [], grants: [] }))
+      if (path.includes('/access-subjects')) return Promise.resolve(managementResponse({ users: userId ? [{ user_id: userId, network_id: networkId, name: 'Example User', enabled: true, created_at_unix_seconds: 1_700_000_000, updated_at_unix_seconds: 1_700_000_000 }] : [], teams: [], memberships: [], grants: [], services: [], resources: [], resource_grants: [] }))
       if (path.endsWith('/enrollment-tokens')) return Promise.resolve(managementResponse({ enrollment_token: 'test-one-time-enrollment-secret' }))
       throw new Error(`Unexpected request ${path}`)
     }))
@@ -331,7 +396,7 @@ describe('shipped live application authorization', () => {
         if (path.endsWith('/auth/session')) return response(session(['network.list', 'enrollment.issue', 'acl.read']))
         if (path.includes('/networks?')) return managementResponse({ networks: [{ network_id: networkId, name: 'Home', ipv4_pool: '100.64.0.0/24', configuration_epoch: 1, created_at_unix_seconds: 1_700_000_000 }] })
         if (path.includes('/acl-rules?')) return managementResponse({ acl_rules: [] })
-        if (path.includes('/access-subjects')) return managementResponse({ users: [{ user_id: userId, network_id: networkId, name: 'Alex', enabled: true, created_at_unix_seconds: 1_700_000_000, updated_at_unix_seconds: 1_700_000_000 }], teams: [], memberships: [], grants: [] })
+        if (path.includes('/access-subjects')) return managementResponse({ users: [{ user_id: userId, network_id: networkId, name: 'Alex', enabled: true, created_at_unix_seconds: 1_700_000_000, updated_at_unix_seconds: 1_700_000_000 }], teams: [], memberships: [], grants: [], services: [], resources: [], resource_grants: [] })
         if (path.endsWith('/enrollment-tokens')) {
           const body = JSON.parse(String(init?.body))
           expect(body).toMatchObject({ network_id: networkId, user_id: userId, enrollment_class: 'remembered', session_lifetime_seconds: 0 })
@@ -363,7 +428,7 @@ describe('shipped live application authorization', () => {
       if (path.includes('/networks?')) return Promise.resolve(managementResponse({ networks: [{ network_id: networkId, name: 'Scoped network', ipv4_pool: '100.64.0.0/24', configuration_epoch: 1, created_at_unix_seconds: 1_700_000_000 }] }))
       if (path.includes('/nodes?')) return Promise.resolve(managementResponse({ nodes: [{ node_id: nodeId, network_id: networkId, name: 'configured-node', enabled_capabilities: 0, created_at_unix_seconds: 1_700_000_000, enrollment_class: 'durable' }] }))
       if (path.includes('/routes?')) return Promise.resolve(managementResponse({ routes: [{ route_id: '5'.repeat(32), network_id: networkId, node_id: nodeId, prefix: '10.20.0.0/16', kind: 'subnet', mode: 'nat', metric: 100, state: 'approved', created_at_unix_seconds: 1_700_000_000 }] }))
-      if (path.includes('/access-subjects')) return Promise.resolve(managementResponse({ users: [], teams: [], memberships: [], grants: [] }))
+      if (path.includes('/access-subjects')) return Promise.resolve(managementResponse({ users: [], teams: [], memberships: [], grants: [], services: [], resources: [], resource_grants: [] }))
       if (path.includes('/acl-rules?')) return Promise.resolve(managementResponse({ acl_rules: [{ rule_id: '6'.repeat(32), network_id: networkId, priority: 100, action: 'accept', selector: {}, description: 'Configured rule', enabled: true, configuration_epoch: 1 }] }))
       if (path.includes('/relays?')) return Promise.resolve(managementResponse({ relays: [{ relay_id: '7'.repeat(32), network_id: networkId, service_id: '8'.repeat(32), name: 'enabled-relay', endpoint: 'relay.example.test:443', enabled: true, created_at_unix_seconds: 1_700_000_000, configuration_epoch: 1 }] }))
       if (path.includes('/certificates?')) return Promise.resolve(managementResponse({ certificates: [] }))

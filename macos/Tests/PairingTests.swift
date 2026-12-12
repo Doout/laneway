@@ -24,10 +24,39 @@ import Foundation
     ] {
       precondition((try? pairing.open(bad, now: now)) == nil)
     }
-    let report = Heartbeat(path: "relay-quic", routes: 1, until: 1_800_000_001)
+    let report = Heartbeat(path: "relay-quic", routes: 1, until: 1_800_000_001, observed: 1_800_000_000)
     precondition(report.valid(at: now))
+    let data = Data(
+      #"{"path":"tcp-fallback","routes":1,"until":1800000001,"observed":1800000000,"network":"private","device":"laptop","addresses":["10.1.1.1"],"prefixes":["10.0.0.0/8"],"version":"0.4.0","renewalDue":true}"#
+        .utf8)
+    let detail = try JSONDecoder().decode(Heartbeat.self, from: data)
+    precondition(detail.valid(at: now))
+    precondition(detail.supportSummary.contains("TCP fallback"))
+    precondition(detail.supportSummary.contains("0.4.0"))
+    for secret in ["private", "laptop", "10.1.1.1", "10.0.0.0"] {
+      precondition(!detail.supportSummary.contains(secret))
+    }
     precondition(!report.valid(at: now.addingTimeInterval(1)))
     precondition(!Heartbeat(path: "waiting", routes: 1, until: 1_800_000_005).valid(at: now))
+    var sample = Heartbeat(path: "direct", routes: 0, until: 1_800_000_090)
+    precondition(!sample.valid(at: now))
+    sample.observed = 1_800_000_000
+    precondition(sample.valid(at: now.addingTimeInterval(3.99)))
+    precondition(!sample.valid(at: now.addingTimeInterval(4)))
+    precondition(!sample.valid(at: now.addingTimeInterval(-1)))
+    let wake = now.addingTimeInterval(0.1)
+    precondition(!sample.valid(at: now.addingTimeInterval(1), since: wake))
+    sample.observed = 1_800_000_001
+    sample.sessionExpiry = 0
+    precondition(sample.valid(at: now.addingTimeInterval(1), since: wake))
+    sample.sessionExpiry = 1_800_000_001
+    precondition(!sample.valid(at: now.addingTimeInterval(1)))
+    sample.sessionExpiry = nil
+    sample.certificateExpiry = 1_800_000_000
+    precondition(!sample.valid(at: now.addingTimeInterval(1)))
+    sample.certificateExpiry = nil
+    sample.configurationExpiry = 1_800_000_001
+    precondition(!sample.valid(at: now.addingTimeInterval(1)))
     print("Mac pairing and connection state passed")
   }
 }

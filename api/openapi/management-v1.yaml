@@ -536,6 +536,54 @@ paths:
         default:
           $ref: './components.yaml#/components/responses/Error'
 
+  /v1/admin/networks/{network_id}/enrollment-tokens:
+    get:
+      operationId: listEnrollmentTokens
+      tags: [Enrollment]
+      summary: List enrollment metadata by descending token ID.
+      description: Requires node.read. Pass next_after as after to read the next page. Revoked tokens leave the inventory and remain in the audit log.
+      security:
+        - administratorSession: []
+        - rootBearer: []
+        - serviceAccessToken: []
+      parameters:
+        - $ref: './components.yaml#/components/parameters/NetworkID'
+        - $ref: './components.yaml#/components/parameters/Limit'
+        - name: after
+          in: query
+          schema:
+            $ref: './components.yaml#/components/schemas/Identifier'
+      responses:
+        '200':
+          description: Enrollment metadata without token values or hashes.
+          content:
+            application/json:
+              schema:
+                $ref: './components.yaml#/components/schemas/InvitationPage'
+        default:
+          $ref: './components.yaml#/components/responses/Error'
+  /v1/admin/enrollment-tokens/{token_id}/revoke:
+    post:
+      operationId: revokeEnrollmentToken
+      tags: [Enrollment]
+      summary: Revoke an unused enrollment token.
+      security:
+        - administratorSession: []
+          administratorCsrfCookie: []
+          administratorCsrfHeader: []
+        - rootBearer: []
+        - serviceAccessToken: []
+      parameters:
+        - name: token_id
+          in: path
+          required: true
+          schema:
+            $ref: './components.yaml#/components/schemas/Identifier'
+      responses:
+        '200':
+          $ref: './components.yaml#/components/responses/Epoch'
+        default:
+          $ref: './components.yaml#/components/responses/Error'
   /v1/admin/enrollment-tokens:
     post:
       operationId: issueEnrollmentToken
@@ -771,6 +819,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/NetworkID'
       requestBody:
         required: true
@@ -811,6 +860,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/NetworkID'
       requestBody:
         required: true
@@ -821,6 +871,71 @@ paths:
       responses:
         '201':
           $ref: './components.yaml#/components/responses/ACLRule'
+        default:
+          $ref: './components.yaml#/components/responses/Error'
+  /v1/admin/networks/{network_id}/access-plan:
+    post:
+      operationId: planNetworkAccess
+      tags: [Access]
+      summary: Preview membership and resource grant changes.
+      description: Requires acl.read. Omitted relationships remain unchanged.
+      security:
+        - administratorSession: []
+          administratorCsrfCookie: []
+          administratorCsrfHeader: []
+        - rootBearer: []
+        - serviceAccessToken: []
+      parameters:
+        - $ref: './components.yaml#/components/parameters/NetworkID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components.yaml#/components/schemas/AccessManifest'
+      responses:
+        '200':
+          description: Changes in manifest order and the network configuration epoch.
+          content:
+            application/json:
+              schema:
+                $ref: './components.yaml#/components/schemas/AccessDiff'
+        default:
+          $ref: './components.yaml#/components/responses/Error'
+  /v1/admin/networks/{network_id}/access-apply:
+    post:
+      operationId: applyNetworkAccess
+      tags: [Access]
+      summary: Apply membership and resource grant changes in a single transaction.
+      description: Requires acl.read and acl.manage. Omitted relationships remain unchanged.
+      security:
+        - administratorSession: []
+          administratorCsrfCookie: []
+          administratorCsrfHeader: []
+        - rootBearer: []
+        - serviceAccessToken: []
+      parameters:
+        - $ref: './components.yaml#/components/parameters/NetworkID'
+        - name: expected_configuration_epoch
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components.yaml#/components/schemas/AccessManifest'
+      responses:
+        '200':
+          description: Changes in manifest order and the network configuration epoch.
+          content:
+            application/json:
+              schema:
+                $ref: './components.yaml#/components/schemas/AccessDiff'
         default:
           $ref: './components.yaml#/components/responses/Error'
   /v1/admin/networks/{network_id}/access-subjects:
@@ -851,6 +966,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/NetworkID'
       requestBody:
         required: true
@@ -875,6 +991,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - name: user_id
           in: path
           required: true
@@ -891,6 +1008,42 @@ paths:
           $ref: './components.yaml#/components/responses/AccessUser'
         default:
           $ref: './components.yaml#/components/responses/Error'
+  /v1/admin/users/{user_id}/offboard:
+    post:
+      operationId: offboardAccessUser
+      tags: [Access]
+      summary: Disable a user, revoke their devices and cancel invitations, memberships and grants.
+      description: Requires acl.manage, node.manage and enrollment.issue on this network. A stale configuration epoch returns a conflict.
+      security:
+        - administratorSession: []
+          administratorCsrfCookie: []
+          administratorCsrfHeader: []
+        - rootBearer: []
+        - serviceAccessToken: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            $ref: './components.yaml#/components/schemas/Identifier'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_configuration_epoch]
+              properties:
+                expected_configuration_epoch:
+                  type: integer
+                  maximum: 9007199254740991
+                  minimum: 1
+      responses:
+        '200':
+          $ref: './components.yaml#/components/responses/Epoch'
+        default:
+          $ref: './components.yaml#/components/responses/Error'
   /v1/admin/networks/{network_id}/teams:
     post:
       operationId: createNetworkAccessTeam
@@ -903,6 +1056,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/NetworkID'
       requestBody:
         required: true
@@ -972,6 +1126,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/NetworkID'
       requestBody:
         required: true
@@ -996,6 +1151,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - name: grant_id
           in: path
           required: true
@@ -1022,6 +1178,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/NetworkID'
       requestBody:
         required: true
@@ -1046,6 +1203,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - name: resource_id
           in: path
           required: true
@@ -1078,6 +1236,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/NetworkID'
       requestBody:
         required: true
@@ -1102,6 +1261,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - name: service_id
           in: path
           required: true
@@ -1130,6 +1290,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/NetworkID'
       requestBody:
         required: true
@@ -1154,6 +1315,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - name: grant_id
           in: path
           required: true
@@ -1245,6 +1407,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/NetworkID'
         - $ref: './components.yaml#/components/parameters/CertificateSerial'
       requestBody:
@@ -1271,6 +1434,8 @@ paths:
           administratorCsrfHeader: []
         - rootBearer: []
         - serviceAccessToken: []
+      parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
       requestBody:
         required: true
         content:
@@ -1296,6 +1461,26 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
+        - $ref: './components.yaml#/components/parameters/RouteID'
+      responses:
+        '200':
+          $ref: './components.yaml#/components/responses/Epoch'
+        default:
+          $ref: './components.yaml#/components/responses/Error'
+  /v1/admin/routes/{route_id}/reject:
+    post:
+      operationId: rejectRoute
+      tags: [Routes]
+      summary: Reject a pending, unexpired route advertisement.
+      security:
+        - administratorSession: []
+          administratorCsrfCookie: []
+          administratorCsrfHeader: []
+        - rootBearer: []
+        - serviceAccessToken: []
+      parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/RouteID'
       responses:
         '200':
@@ -1314,6 +1499,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/RouteID'
       responses:
         '200':
@@ -1332,6 +1518,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/RuleID'
       requestBody:
         required: true
@@ -1355,6 +1542,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/RuleID'
       responses:
         '200':
@@ -1373,6 +1561,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/NodeID'
       requestBody:
         required: true
@@ -1397,6 +1586,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/NodeID'
       requestBody:
         required: true
@@ -1421,6 +1611,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/RelayID'
       responses:
         '200':
@@ -1439,6 +1630,7 @@ paths:
         - rootBearer: []
         - serviceAccessToken: []
       parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
         - $ref: './components.yaml#/components/parameters/RelayID'
       requestBody:
         required: true
@@ -1458,6 +1650,8 @@ paths:
       summary: Start browser registration for an application.
       description: Rate-limited untrusted input. Production callback URIs require HTTPS; PKCE S256 is mandatory.
       security: []
+      parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
       requestBody:
         required: true
         content:
@@ -1497,6 +1691,8 @@ paths:
       tags: [Applications]
       summary: Exchange a one-time registration code for application credentials.
       security: []
+      parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
       requestBody:
         required: true
         content:
@@ -1603,6 +1799,8 @@ paths:
       summary: Exchange an authorization code or rotate a refresh token.
       security:
         - applicationClientBasic: []
+      parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
       requestBody:
         required: true
         content:
@@ -1651,6 +1849,8 @@ paths:
       summary: Revoke a refresh-token family.
       security:
         - applicationClientBasic: []
+      parameters:
+        - $ref: './components.yaml#/components/parameters/ExpectedConfigurationEpoch'
       requestBody:
         required: true
         content:

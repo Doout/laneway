@@ -68,9 +68,46 @@ struct Heartbeat: Decodable {
   let path: String
   let routes: Int?
   let until: Int?
+  var observed: Int?
+  var network: String?
+  var device: String?
+  var version: String?
+  var addresses: [String]?
+  var prefixes: [String]?
+  var configurationExpiry: Int?
+  var certificateExpiry: Int?
+  var sessionExpiry: Int?
+  var renewalDue: Bool?
 
-  func valid(at date: Date) -> Bool {
-    ["direct", "relay-quic", "tcp-fallback"].contains(path)
-      && Double(until ?? 0) > date.timeIntervalSince1970 && (routes ?? -1) >= 0
+  var transport: String {
+    switch path {
+    case "direct": return "Direct"
+    case "relay-quic": return "Relay (QUIC)"
+    case "tcp-fallback": return "Relay (TCP fallback)"
+    default: return "Unavailable"
+    }
+  }
+
+  var supportSummary: String {
+    let release = version.flatMap { $0.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) == nil ? nil : $0 }
+    let renewal = renewalDue.map { $0 ? "Due" : "Not due" } ?? "Unknown"
+    return """
+      Laneway for Mac
+      Version \(release ?? "Unavailable")
+      Path \(transport)
+      Selected routes \(routes.map(String.init) ?? "Unknown")
+      Certificate renewal \(renewal)
+      """
+  }
+
+  func valid(at date: Date, since wake: Date = .distantPast) -> Bool {
+    guard let observed, let until, let routes, routes >= 0,
+      ["direct", "relay-quic", "tcp-fallback"].contains(path)
+    else { return false }
+    let sample = Date(timeIntervalSince1970: Double(observed))
+    let age = date.timeIntervalSince(sample)
+    guard sample >= wake, age >= 0, age < 4 else { return false }
+    let deadlines = [until, configurationExpiry, certificateExpiry, sessionExpiry == 0 ? nil : sessionExpiry]
+    return deadlines.compactMap { $0 }.allSatisfy { Double($0) > date.timeIntervalSince1970 }
   }
 }

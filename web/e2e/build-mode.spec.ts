@@ -83,7 +83,7 @@ async function mockManagementApi(page: Page, networks: Network[], auditEvents: u
         : route.fulfill({ status: 401, json: { error: 'unauthorized' } })
     }
     if (url.pathname === '/v1/admin/networks') return route.fulfill({ headers: sessionHeaders(), json: { networks } })
-    if (url.pathname === '/v1/admin/audit') return route.fulfill({ headers: sessionHeaders(), json: { events: auditEvents } })
+    if (url.pathname === '/v1/admin/audit/page') return route.fulfill({ headers: sessionHeaders(), json: { events: auditEvents } })
 
     const prefix = `/v1/admin/networks/${networkId}`
     const responses: Record<string, unknown> = {
@@ -94,11 +94,11 @@ async function mockManagementApi(page: Page, networks: Network[], auditEvents: u
         users: [{ user_id: accessUserId, network_id: networkId, name: 'Private operator', enabled: true, created_at_unix_seconds: 1_700_000_100, updated_at_unix_seconds: 1_700_000_100 }],
         teams: [{ team_id: accessTeamId, network_id: networkId, name: 'Operations Team', created_at_unix_seconds: 1_700_000_100, updated_at_unix_seconds: 1_700_000_100 }],
         memberships: [{ network_id: networkId, team_id: accessTeamId, user_id: accessUserId, created_at_unix_seconds: 1_700_000_100 }],
-        grants: [],
+        grants: [], resources: [], services: [], resource_grants: [],
       },
       [`${prefix}/relays`]: { relays: [] },
       [`${prefix}/certificates`]: { certificates: [] },
-      [`${prefix}/audit`]: { events: [] },
+      [`${prefix}/audit/page`]: { events: [] },
     }
     const response = responses[url.pathname]
     return response === undefined
@@ -221,7 +221,7 @@ test('compiled live artifact keeps multiple Networks in one workspace', async ({
     'All networks', 'Controller inventory canary', 'Second controller canary',
   ])
   await expect(page.getByRole('link', { name: 'View', exact: true })).toHaveCount(1)
-  expect(requests.some((request) => request.path === '/v1/admin/audit?limit=250')).toBe(true)
+  expect(requests.some((request) => request.path === '/v1/admin/audit/page?limit=250')).toBe(true)
   expect(requests.some((request) => request.path.includes(`/networks/${networkId}/audit`))).toBe(false)
   await expect(page.getByRole('note', { name: 'Demo data notice' })).toHaveCount(0)
 })
@@ -516,7 +516,7 @@ test('a two-tab logout wins over a racing session rotation', async ({ context })
       return route.fulfill({ status: 204, body: '' })
     }
     if (url.pathname === '/v1/admin/networks') return route.fulfill({ headers: sessionHeaders(), json: { networks: [] } })
-    if (url.pathname === '/v1/admin/audit') return route.fulfill({ headers: sessionHeaders(), json: { events: [] } })
+    if (url.pathname === '/v1/admin/audit/page') return route.fulfill({ headers: sessionHeaders(), json: { events: [] } })
     return route.fulfill({ status: 404, json: { error: 'unexpected management request' } })
   })
 
@@ -585,7 +585,7 @@ test('a stale rotation Set-Cookie is reconciled across two tabs after a newer si
         ? route.fulfill({ headers: sessionHeaders(activeSession.session_id), json: { networks: [] } })
         : route.fulfill({ status: 401, json: { error: 'unauthorized' } })
     }
-    if (url.pathname === '/v1/admin/audit') {
+    if (url.pathname === '/v1/admin/audit/page') {
       return activeSession
         ? route.fulfill({ headers: sessionHeaders(activeSession.session_id), json: { events: [] } })
         : route.fulfill({ status: 401, json: { error: 'unauthorized' } })

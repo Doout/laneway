@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Activity, ArrowLeft, Check, Copy, Download, KeyRound, RadioTower, Route, ServerOff } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { auditEvents } from '../../lib/demo-data'
-import { useControlPlane, type ControllerAuditEvent } from '../../lib/control-plane'
+import { readAuditPage, useControlPlane, type ControllerInventory, type ControllerAuditEvent } from '../../lib/control-plane'
 import { Button, FilterSelect, PageHeader, SearchField, Status, Toolbar } from '../../components/ui'
 import './audit.css'
 
@@ -22,7 +22,7 @@ interface AuditViewRecord {
   category: 'administration' | 'network' | 'access' | 'system'
   outcome?: string
   tone: 'positive' | 'warning' | 'danger' | 'muted'
-  payload: Record<string, unknown>
+  payload: unknown
 }
 
 const detailData: Record<string, { timestamp: string; actionCode: string; targetId: string; payload: Record<string, string | number> }> = {
@@ -116,9 +116,37 @@ export function formatControllerAuditActor(event: Pick<ControllerAuditEvent, 'ac
 }
 
 export function AuditPage() {
-  const { live, inventory, inventoryPending, inventoryError } = useControlPlane()
+  const { live, inventory, inventoryPending, inventoryError, hasPermission, request, captureSessionBinding, isSessionBindingCurrent } = useControlPlane()
+  const [paging, setPaging] = useState<{
+    source: ControllerInventory
+    cursors: string[]
+    page: Awaited<ReturnType<typeof readAuditPage>>
+    error?: string
+    pending?: boolean
+  }>()
+  const current = paging?.source === inventory ? paging : undefined
+  const cursor = current ? current.page.next_cursor : inventory?.auditCursor
+  const records = current?.page.events ?? inventory?.auditEvents
+  async function turnPage(older: boolean) {
+    const binding = captureSessionBinding()
+    if (!inventory || !binding || current?.pending) return
+    const scope = hasPermission('audit.read_global') ? undefined : inventory.network?.network_id
+    if (!scope && !hasPermission('audit.read_global')) return
+    const previous = current ?? { source: inventory, cursors: [], page: { events: inventory.auditEvents, next_cursor: cursor } }
+    const cursors = older && cursor ? [...previous.cursors, cursor] : previous.cursors.slice(0, -1)
+    if (!cursors.length) return setPaging(undefined)
+    setPaging({ ...previous, error: undefined, pending: true })
+    try {
+      const page = await readAuditPage(request, scope, cursors.at(-1))
+      if (!isSessionBindingCurrent(binding)) return
+      if (page.next_cursor && cursors.includes(page.next_cursor)) throw new Error('The controller repeated an audit page.')
+      setPaging({ source: inventory, cursors, page })
+    } catch (cause) {
+      if (isSessionBindingCurrent(binding)) setPaging({ ...previous, pending: false, error: cause instanceof Error ? cause.message : 'Could not load this page.' })
+    }
+  }
   const events = useMemo<AuditViewRecord[]>(() => (live
-    ? (inventory?.auditEvents ?? []).map((event) => {
+    ? (records ?? []).map((event) => {
       const timestampMs = event.created_at_unix_seconds * 1000
       const actorNode = event.actor_id ? inventory?.nodes.find((node) => node.node_id === event.actor_id) : undefined
       const targetNode = event.target_id ? inventory?.nodes.find((node) => node.node_id === event.target_id) : undefined
@@ -158,11 +186,11 @@ export function AuditPage() {
       scope: 'Production',
       category: eventCategory(event.action),
       payload: detailData[event.id]?.payload ?? {},
-    }))).sort((left, right) => right.timestampMs - left.timestampMs), [inventory, live])
+    }))).sort((left, right) => right.timestampMs - left.timestampMs), [inventory, live, records])
   const [query, setQuery] = useState('')
   const [outcome, setOutcome] = useState('all')
   const [category, setCategory] = useState('all')
-  const [range, setRange] = useState('30')
+  const [range, setRange] = useState(live ? 'all' : '30')
   const [selectedId, setSelectedId] = useState('')
   const [mobileInspector, setMobileInspector] = useState(false)
   const inspectorHeading = useRef<HTMLHeadingElement>(null)
@@ -179,10 +207,10 @@ export function AuditPage() {
     const rangeEnd = live ? Date.now() : events[0]?.timestampMs ?? Date.now()
     const cutoff = rangeEnd - Number(range) * 24 * 60 * 60 * 1000
     return events.filter((event) => {
-      const matchesQuery = !normalized || [event.id, event.time, event.actor, event.action, event.actionCode, event.target, event.scope, event.outcome ?? ''].some((value) => value.toLowerCase().includes(normalized))
+      const matchesQuery = !normalized || [event.id, event.actorId, event.targetId, event.time, event.actor, event.action, event.actionCode, event.target, event.scope, event.outcome ?? ''].some((value) => value.toLowerCase().includes(normalized))
       const matchesOutcome = outcome === 'all' || event.outcome?.toLowerCase() === outcome
       const matchesCategory = category === 'all' || event.category === category
-      const matchesRange = event.timestampMs >= cutoff
+      const matchesRange = range === 'all' || event.timestampMs >= cutoff
       return matchesQuery && matchesOutcome && matchesCategory && matchesRange
     })
   }, [category, events, live, outcome, query, range])
@@ -194,7 +222,7 @@ export function AuditPage() {
     return groups
   }, []), [filteredEvents])
 
-  const selected = events.find((event) => event.id === selectedId)
+  const selected = filteredEvents.find((event) => event.id === selectedId) ?? filteredEvents[0]
 
   function exportEvents() {
     const blob = new Blob([JSON.stringify(filteredEvents, null, 2)], { type: 'application/json' })
@@ -229,16 +257,22 @@ export function AuditPage() {
 
   return (
     <div className="audit-page">
-      <PageHeader title="Audit log" action={<Button onClick={exportEvents} variant="secondary"><Download aria-hidden="true" size={17} /> Export</Button>} />
-      <Toolbar filters={<><FilterSelect label="Time range" onChange={setRange} value={range}><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="1">Last 24 hours</option></FilterSelect>{!live ? <FilterSelect label="Outcome" onChange={setOutcome} value={outcome}><option value="all">All outcomes</option><option value="succeeded">Succeeded</option><option value="recovered">Recovered</option></FilterSelect> : null}<FilterSelect label="Event category" onChange={setCategory} value={category}><option value="all">All activity</option><option value="administration">Administration</option><option value="network">Network</option><option value="access">Access</option><option value="system">System</option></FilterSelect></>}><SearchField label="Search audit events" onChange={setQuery} placeholder="Search activity, actor, target, or ID" value={query} /></Toolbar>
+      <PageHeader title="Audit log" action={<Button onClick={exportEvents} variant="secondary"><Download aria-hidden="true" size={17} /> {live ? 'Export filtered page' : 'Export'}</Button>} />
+      <Toolbar filters={<><FilterSelect label="Time range" onChange={setRange} value={range}><option value="all">All time</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="1">Last 24 hours</option></FilterSelect>{!live ? <FilterSelect label="Outcome" onChange={setOutcome} value={outcome}><option value="all">All outcomes</option><option value="succeeded">Succeeded</option><option value="recovered">Recovered</option></FilterSelect> : null}<FilterSelect label="Event category" onChange={setCategory} value={category}><option value="all">All activity</option><option value="administration">Administration</option><option value="network">Network</option><option value="access">Access</option><option value="system">System</option></FilterSelect></>}><SearchField label="Search audit events" onChange={setQuery} placeholder="Search activity, actor, target, or ID" value={query} /></Toolbar>
 
+      {live && (cursor || current) ? <nav className="button-row" aria-label="Audit pages">
+        <Button disabled={!current?.cursors.length || current.pending} onClick={() => void turnPage(false)}>Newer events</Button>
+        <Button disabled={!cursor || current?.pending} onClick={() => void turnPage(true)}>Older events</Button>
+        <span className="audit-message" role="status">{current?.pending ? 'Loading events…' : `Search and filters apply to page ${(current?.cursors.length ?? 0) + 1}.`}</span>
+      </nav> : null}
+      {current?.error && <p className="audit-message is-error" role="alert">{current.error}</p>}
       {inventoryPending ? <p className="audit-message" role="status">Refreshing audit events…</p> : null}
       {inventoryError ? <p className="audit-message is-error" role="alert">Controller audit events are unavailable: {inventoryError}</p> : null}
 
       <div className={`audit-workspace${selected ? '' : ' is-closed'}${mobileInspector && selected ? ' is-inspecting' : ''}`}>
         <section className="audit-stream" aria-label="Audit event stream">
           <header className="audit-stream-head"><h2>Activity <span>{filteredEvents.length}</span></h2><small>Newest first</small></header>
-          <div className="audit-stream-scroll">
+          <div className="audit-stream-scroll" key={current?.cursors.at(-1) ?? "first"}>
             {groupedEvents.map(group => <div className="audit-day" key={group.day}>
               <h3>{group.day}</h3>
               {group.events.map(event => <button
@@ -271,7 +305,7 @@ export function AuditPage() {
             <div><dt>Action code</dt><dd><code>{selected.actionCode}</code></dd></div>
             <div><dt>Event ID</dt><dd><code>{selected.id}</code></dd></div>
           </dl></section>
-          {Object.keys(selected.payload).length ? <div className="audit-payload"><h3>Recorded fields</h3><pre>{JSON.stringify(selected.payload, null, 2)}</pre></div> : null}
+          {selected.payload != null && Object.keys(Object(selected.payload)).length ? <div className="audit-payload"><h3>Recorded fields</h3><pre>{JSON.stringify(selected.payload, null, 2)}</pre></div> : null}
           {copyState === 'error' ? <p className="audit-copy-error" role="alert">Clipboard access was blocked. Select the event ID above and copy it manually.</p> : null}
           <div className="button-row">
             {selectedTargetPath ? <Button to={selectedTargetPath}>Open target</Button> : null}

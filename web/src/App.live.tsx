@@ -1,3 +1,4 @@
+import { AccessCatalog } from './pages/live/AccessCatalog'
 import { TwingatePage } from './pages/integrations/TwingatePage'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { ControllerAppShell } from './components/ControllerAppShell'
@@ -98,7 +99,7 @@ export function App() {
       <Route element={<RequirePermission permission="node.manage" />}><Route path="/nodes/:nodeId/capabilities" element={<NodeCapabilitiesPage />} /><Route path="/nodes/:nodeId/revoke" element={<NodeRevokePage />} /></Route>
       <Route element={<RequirePermission permission="route.read" />}><Route path="/routes" element={<RoutesPage />} /><Route path="/routes/:routeId" element={<RouteDetailPage />} /></Route>
       <Route element={<RequirePermission permission="route.manage" />}><Route path="/routes/new" element={<CreateRoutePage />} /><Route path="/routes/:routeId/approve" element={<ApproveRoutePage />} /></Route>
-      <Route element={<RequirePermission permission="acl.read" />}><Route path="/access" element={<AccessPage />} /><Route path="/access/:ruleId" element={<AccessDetailPage />} /></Route>
+      <Route element={<RequirePermission permission="acl.read" />}><Route path="/access" element={<AccessPage />} /><Route path="/access/catalog" element={<AccessCatalog />} /><Route path="/access/:ruleId" element={<AccessDetailPage />} /></Route>
       <Route element={<RequirePermission permission="acl.manage" />}><Route path="/access/new" element={<CreateAccessPage />} /><Route path="/users/new" element={<CreateUserPage />} /><Route path="/teams/new" element={<CreateTeamPage />} /><Route path="/users/:userId/grants/new" element={<CreateGrantPage subjectKind="user" />} /><Route path="/teams/:teamId/grants/new" element={<CreateGrantPage subjectKind="team" />} /></Route>
       <Route element={<RequirePermission permission="network.read" />}><Route path="/infrastructure/networks/:networkId" element={<NetworkPage />} /></Route>
       <Route element={<RequirePermission permission="relay.read" />}><Route path="/infrastructure/relays/:relayId" element={<RelayPage />} /></Route>

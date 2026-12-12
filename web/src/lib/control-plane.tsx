@@ -1,3 +1,6 @@
+import { z } from 'zod'
+import { zAccessInventory, zAclRule, zAuditEventPage, zCertificates, zNetworks, zNodes, zRelays, zRoutes } from '../generated/management-v1/generated/zod.gen'
+import type { AccessInventory, AclRule, AuditEvent, AuditEventPage, Certificate, Network, Node, Relay, Route } from '../generated/management-v1/generated/types.gen'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react'
 import { purgeLegacyAuthStorage } from './legacy-auth-storage'
 
@@ -66,131 +69,43 @@ type SessionEnvelope = {
   csrfToken: string
 }
 
-export type ControllerNetwork = {
-  network_id: string
-  name: string
-  ipv4_pool: string
-  ipv6_pool?: string
-  configuration_epoch: number
-  created_at_unix_seconds: number
+export type ControllerNetwork = Network
+export type ControllerNode = Node
+export type ControllerAccessUser = AccessInventory['users'][number]
+export type ControllerAccessTeam = AccessInventory['teams'][number]
+export type ControllerAccessTeamMember = AccessInventory['memberships'][number]
+export type ControllerAccessGrant = AccessInventory['grants'][number]
+export type ControllerAccessInventory = AccessInventory
+export type ControllerRoute = Route
+export type ControllerRelay = Relay
+export type ControllerCertificate = Certificate
+// Keep unknown selector fields visible for inspection. Only canonical selectors can be written.
+export type ControllerACLRule = Omit<AclRule, 'selector'> & { selector: Record<string, unknown> }
+const readableRules = z.object({
+  acl_rules: z.array(zAclRule.extend({ selector: z.record(z.string(), z.unknown()) })),
+}).strict()
+
+async function validated<T>(response: Promise<unknown>, schema: z.ZodType<T>, resource: string): Promise<T> {
+  const result = schema.safeParse(await response)
+  if (!result.success) throw new Error(`The controller returned invalid ${resource}. Refresh or check controller compatibility.`)
+  return result.data
 }
 
-export type ControllerNode = {
-  node_id: string
-  network_id: string
-  user_id?: string
-  name: string
-  enabled_capabilities: number
-  ipv4_address?: string
-  ipv6_address?: string
-  created_at_unix_seconds: number
-  revoked_at_unix_seconds?: number
-  enrollment_class: 'durable' | 'ephemeral' | 'remembered'
-  lease_expires_at_unix_seconds?: number
-}
+export type ControllerAuditEvent = AuditEvent
 
-export type ControllerAccessUser = {
-  user_id: string
-  network_id: string
-  name: string
-  enabled: boolean
-  created_at_unix_seconds: number
-  updated_at_unix_seconds: number
-}
-
-export type ControllerAccessTeam = {
-  team_id: string
-  network_id: string
-  name: string
-  created_at_unix_seconds: number
-  updated_at_unix_seconds: number
-}
-
-export type ControllerAccessTeamMember = {
-  network_id: string
-  team_id: string
-  user_id: string
-  created_at_unix_seconds: number
-}
-
-export type ControllerAccessGrant = {
-  grant_id: string
-  network_id: string
-  subject_kind: 'user' | 'team'
-  subject_id: string
-  target_kind: 'network' | 'node' | 'exit'
-  node_id?: string
-  created_at_unix_seconds: number
-}
-
-export type ControllerAccessInventory = {
-  users: ControllerAccessUser[]
-  teams: ControllerAccessTeam[]
-  memberships: ControllerAccessTeamMember[]
-  grants: ControllerAccessGrant[]
-}
-
-export type ControllerRoute = {
-  route_id: string
-  network_id: string
-  node_id: string
-  prefix: string
-  kind: 'overlay' | 'subnet' | 'exit'
-  mode: 'none' | 'nat' | 'routed'
-  metric: number
-  state: 'advertised' | 'approved' | 'withdrawn' | 'rejected'
-  valid_until_unix_seconds?: number
-  created_at_unix_seconds: number
-  approved_at_unix_seconds?: number
-  withdrawn_at_unix_seconds?: number
-}
-
-export type ControllerACLRule = {
-  rule_id: string
-  network_id: string
-  priority: number
-  action: 'accept' | 'deny'
-  selector: Record<string, unknown>
-  description: string
-  enabled: boolean
-  configuration_epoch: number
-}
-
-export type ControllerRelay = {
-  relay_id: string
-  network_id: string
-  service_id: string
-  node_id?: string
-  name: string
-  endpoint: string
-  enabled: boolean
-  created_at_unix_seconds: number
-  configuration_epoch: number
-}
-
-export type ControllerCertificate = {
-  certificate_id: string
-  network_id: string
-  node_id: string
-  serial: string
-  not_before_unix_seconds: number
-  not_after_unix_seconds: number
-  created_at_unix_seconds: number
-  revoked_at_unix_seconds?: number
-  revocation_reason?: string
-}
-
-export type ControllerAuditEvent = {
-  event_id: string
-  network_id?: string
-  actor_kind: 'system' | 'node' | 'administrator' | 'service_principal' | 'recovery_grant' | 'unauthenticated' | 'legacy_unknown'
-  actor_id?: string
-  actor_node_id?: string
-  action: string
-  target_type: string
-  target_id?: string
-  details: Record<string, unknown>
-  created_at_unix_seconds: number
+export async function readAuditPage(request: ControlPlaneContextValue['request'], network?: string, cursor?: string): Promise<AuditEventPage> {
+  const prefix = network ? `/v1/admin/networks/${network}` : '/v1/admin'
+  const query = new URLSearchParams({ limit: '250' })
+  if (cursor) query.set('cursor', cursor)
+  const page = zAuditEventPage.safeParse(await request(`${prefix}/audit/page?${query}`))
+  if (!page.success) throw new Error('The controller returned an invalid audit page.')
+  if (network && page.data.events.some(event => event.network_id !== network)) {
+    throw new Error('The controller returned events outside this network.')
+  }
+  if (page.data.next_cursor && (!page.data.events.length || page.data.next_cursor === cursor)) {
+    throw new Error('Audit pagination stopped because the cursor did not advance.')
+  }
+  return page.data
 }
 
 export type ControllerInventory = {
@@ -205,7 +120,11 @@ export type ControllerInventory = {
   aclRules: ControllerACLRule[]
   relays: ControllerRelay[]
   certificates: ControllerCertificate[]
+  resources: AccessInventory['resources']
+  services: AccessInventory['services']
+  resourceGrants: AccessInventory['resource_grants']
   auditEvents: ControllerAuditEvent[]
+  auditCursor?: string
 }
 
 type RequestOptions = {
@@ -240,11 +159,12 @@ type ControlPlaneContextValue = {
   rotateSession: () => Promise<boolean>
   hasPermission: (permission: AdministratorPermission, networkId?: string) => boolean
   refresh: () => Promise<void>
+  changeConfiguration: <T>(path: string, options: RequestOptions) => Promise<T>
   request: <T>(path: string, options?: RequestOptions) => Promise<T>
 }
 
 const emptyInventory: ControllerInventory = {
-  networks: [], network: null, nodes: [], accessUsers: [], accessTeams: [], accessMemberships: [], accessGrants: [], routes: [], aclRules: [], relays: [], certificates: [], auditEvents: [],
+  networks: [], network: null, nodes: [], accessUsers: [], accessTeams: [], accessMemberships: [], accessGrants: [], resources: [], services: [], resourceGrants: [], routes: [], aclRules: [], relays: [], certificates: [], auditEvents: [],
 }
 
 const permissionNames = new Set<string>(administratorPermissions)
@@ -975,7 +895,7 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
     setInventoryPending(true)
     setInventoryError('')
     try {
-      const networkResult = await request<{ networks: ControllerNetwork[] }>('/v1/admin/networks?limit=100')
+      const networkResult = await validated(request('/v1/admin/networks?limit=100'), zNetworks, 'networks')
       if (!isCurrentRequest()) return
       const activeSession = sessionRef.current
       if (!activeSession || networkResult.networks.some((network) => !activeSession.allNetworks && !activeSession.networkIds.includes(network.network_id))) {
@@ -999,27 +919,24 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
         selectedNetworkIdRef.current = network.network_id
         setSelectedNetworkId(network.network_id)
       }
-      const globalAuditResult = hasPermission('audit.read_global')
-        ? await request<{ events: ControllerAuditEvent[] }>('/v1/admin/audit?limit=250')
+      const globalAuditResult: AuditEventPage = hasPermission('audit.read_global')
+        ? await readAuditPage(request)
         : { events: [] }
       if (!isCurrentRequest()) return
-      if (globalAuditResult.events.some((event) => event.actor_kind === 'recovery_grant' && !event.actor_id)) {
-        throw new Error('Controller returned a recovery audit event without an actor identifier.')
-      }
       if (!network) {
-        setInventory({ ...emptyInventory, networks: networkResult.networks, auditEvents: globalAuditResult.events })
+        setInventory({ ...emptyInventory, networks: networkResult.networks, auditEvents: globalAuditResult.events, auditCursor: globalAuditResult.next_cursor })
         return
       }
       const networkId = network.network_id
       const prefix = `/v1/admin/networks/${network.network_id}`
       const [nodeResult, accessResult, routeResult, ruleResult, relayResult, certificateResult, auditResult] = await Promise.all([
-        hasPermission('node.read', network.network_id) ? request<{ nodes: ControllerNode[] }>(`${prefix}/nodes?limit=1000`) : Promise.resolve({ nodes: [] }),
-        hasPermission('acl.read', network.network_id) ? request<ControllerAccessInventory>(`${prefix}/access-subjects`) : Promise.resolve({ users: [], teams: [], memberships: [], grants: [] }),
-        hasPermission('route.read', network.network_id) ? request<{ routes: ControllerRoute[] }>(`${prefix}/routes?limit=1000`) : Promise.resolve({ routes: [] }),
-        hasPermission('acl.read', network.network_id) ? request<{ acl_rules: ControllerACLRule[] }>(`${prefix}/acl-rules?limit=1000`) : Promise.resolve({ acl_rules: [] }),
-        hasPermission('relay.read', network.network_id) ? request<{ relays: ControllerRelay[] }>(`${prefix}/relays?limit=1000`) : Promise.resolve({ relays: [] }),
-        hasPermission('certificate.read', network.network_id) ? request<{ certificates: ControllerCertificate[] }>(`${prefix}/certificates?limit=1000`) : Promise.resolve({ certificates: [] }),
-        !hasPermission('audit.read_global') && hasPermission('audit.read', network.network_id) ? request<{ events: ControllerAuditEvent[] }>(`${prefix}/audit?limit=250`) : Promise.resolve({ events: [] }),
+        hasPermission('node.read', network.network_id) ? validated(request(`${prefix}/nodes?limit=1000`), zNodes, 'nodes') : Promise.resolve({ nodes: [] }),
+        hasPermission('acl.read', network.network_id) ? validated(request(`${prefix}/access-subjects`), zAccessInventory, 'access records') : Promise.resolve({ users: [], teams: [], memberships: [], grants: [], resources: [], services: [], resource_grants: [] }),
+        hasPermission('route.read', network.network_id) ? validated(request(`${prefix}/routes?limit=1000`), zRoutes, 'routes') : Promise.resolve({ routes: [] }),
+        hasPermission('acl.read', network.network_id) ? validated(request(`${prefix}/acl-rules?limit=1000`), readableRules, 'acl rules') : Promise.resolve({ acl_rules: [] }),
+        hasPermission('relay.read', network.network_id) ? validated(request(`${prefix}/relays?limit=1000`), zRelays, 'relays') : Promise.resolve({ relays: [] }),
+        hasPermission('certificate.read', network.network_id) ? validated(request(`${prefix}/certificates?limit=1000`), zCertificates, 'certificates') : Promise.resolve({ certificates: [] }),
+        !hasPermission('audit.read_global') && hasPermission('audit.read', network.network_id) ? readAuditPage(request, networkId) : Promise.resolve<AuditEventPage>({ events: [] }),
       ])
       const foreignInventory = [
         ...nodeResult.nodes,
@@ -1027,6 +944,9 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
         ...accessResult.teams,
         ...accessResult.memberships,
         ...accessResult.grants,
+        ...accessResult.resources,
+        ...accessResult.services,
+        ...accessResult.resource_grants,
         ...routeResult.routes,
         ...ruleResult.acl_rules,
         ...relayResult.relays,
@@ -1034,10 +954,7 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
         ...auditResult.events,
       ].some((record) => record.network_id !== networkId)
       if (foreignInventory) throw new Error('Controller returned inventory outside the selected network scope.')
-      const auditEvents = hasPermission('audit.read_global') ? globalAuditResult.events : auditResult.events
-      if (auditEvents.some((event) => event.actor_kind === 'recovery_grant' && !event.actor_id)) {
-        throw new Error('Controller returned a recovery audit event without an actor identifier.')
-      }
+      const audit = hasPermission('audit.read_global') ? globalAuditResult : auditResult
       if (isCurrentRequest()) {
         setInventory({
           networks: networkResult.networks,
@@ -1051,7 +968,11 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
           aclRules: ruleResult.acl_rules,
           relays: relayResult.relays,
           certificates: certificateResult.certificates,
-          auditEvents,
+          resources: accessResult.resources,
+          services: accessResult.services,
+          resourceGrants: accessResult.resource_grants,
+          auditEvents: audit.events,
+          auditCursor: audit.next_cursor,
         })
       }
     } catch (error) {
@@ -1104,6 +1025,20 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
     rotateSession,
     hasPermission,
     refresh: loadInventory,
+    changeConfiguration: <T,>(path: string, options: RequestOptions) => {
+      const network = inventory?.network
+      if (!network || network.network_id !== selectedNetworkIdRef.current || inventoryPending || inventoryError ||
+          !Number.isSafeInteger(network.configuration_epoch) || network.configuration_epoch < 1) {
+        throw new Error('Refresh this network before making changes.')
+      }
+      const query = new URLSearchParams({ expected_configuration_epoch: String(network.configuration_epoch) })
+      return request<T>(`${path}?${query}`, options).catch((error: unknown) => {
+        if (error instanceof TypeError || error instanceof SyntaxError) {
+          throw new Error('We could not confirm this change. Refresh and check what was saved before trying again.')
+        }
+        throw error
+      })
+    },
     request,
   }), [authError, authPending, authState, captureSessionBinding, clearIssuedEnrollmentToken, hasPermission, inventory, inventoryError, inventoryPending, isSessionBindingCurrent, live, loadInventory, peekIssuedEnrollmentToken, request, retryAuthentication, rotateSession, selectedNetworkId, selectNetwork, session, signIn, signOut, storeIssuedEnrollmentToken, takeIssuedEnrollmentToken])
 
