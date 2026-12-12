@@ -146,10 +146,10 @@ impl Store {
         Ok(Some(Saved { profile, files }))
     }
 
-    pub(super) fn default_authority(&self) -> Result<Option<String>> {
+    pub(super) fn authorities(&self) -> Result<Vec<String>> {
         match private::check_directory(&self.root) {
             Ok(()) => {}
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => return Err(error).context("open saved login root"),
         }
         let mut authorities = Vec::new();
@@ -172,6 +172,11 @@ impl Store {
             authorities.push(profile.authority);
         }
         authorities.sort_unstable();
+        Ok(authorities)
+    }
+
+    pub(super) fn default_authority(&self) -> Result<Option<String>> {
+        let mut authorities = self.authorities()?;
         match authorities.len() {
             0 => Ok(None),
             1 => Ok(authorities.pop()),

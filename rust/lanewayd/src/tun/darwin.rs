@@ -1,6 +1,6 @@
 //! The same installed Rust binary has separate packet and privileged helper modes.
 mod helper;
-pub(crate) use helper::serve_inherited;
+pub(crate) use helper::{serve_desktop, serve_inherited};
 
 use std::{
     collections::BTreeMap,

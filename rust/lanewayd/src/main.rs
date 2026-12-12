@@ -36,6 +36,17 @@ fn main() -> Result<ExitCode> {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         Some("_network-helper") => laneway_network_helper::run(&args.collect::<Vec<_>>()),
         #[cfg(target_os = "macos")]
+        Some("--desktop-helper") => {
+            let pid = args
+                .next()
+                .context("missing owner")?
+                .to_string_lossy()
+                .parse()?;
+            let nonce = args.next().context("missing session")?;
+            anyhow::ensure!(args.next().is_none(), "unexpected argument");
+            lanewayd_rs::macos_desktop_helper(pid, &nonce.to_string_lossy())
+        }
+        #[cfg(target_os = "macos")]
         Some("_mac-setup") => {
             let source = PathBuf::from(args.next().context("missing CLI path")?);
             client_cli::macos_setup::run(source, args)

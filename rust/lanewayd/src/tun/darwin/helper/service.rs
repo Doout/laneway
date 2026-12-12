@@ -61,7 +61,9 @@ impl NetworkSetup {
         for raw in setup.addresses {
             let address = raw.parse::<IpNet>()?;
             ensure!(
-                IpNet::from(address.addr()) == address && routes::routable(address),
+                IpNet::from(address.addr()) == address
+                    && routes::routable(address)
+                    && permitted(address),
                 "invalid tunnel host address"
             );
             ensure!(
@@ -74,9 +76,68 @@ impl NetworkSetup {
             unit,
             mtu: setup.mtu,
             addresses,
-            routes: routes::validate(setup.routes)?,
+            routes: validate_routes(setup.routes)?,
         })
     }
+}
+
+fn private_destination(network: IpNet) -> bool {
+    [
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "100.64.0.0/10",
+        "fc00::/7",
+    ]
+    .iter()
+    .any(|prefix| {
+        prefix
+            .parse::<IpNet>()
+            .expect("constant prefix")
+            .contains(&network)
+    })
+}
+
+fn permitted(network: IpNet) -> bool {
+    !super::desktop::installed() || private_destination(network)
+}
+
+fn validate_routes(plan: super::RoutePlan) -> Result<BTreeSet<IpNet>> {
+    let routes = routes::validate(plan)?;
+    ensure!(
+        routes.iter().copied().all(permitted),
+        "Mac app permits only private routes"
+    );
+    Ok(routes)
+}
+
+#[test]
+fn mac_app_rejects_public_and_overlapping_supernets() {
+    for prefix in [
+        "0.0.0.0/0",
+        "10.0.0.0/7",
+        "8.8.8.8/32",
+        "100.64.0.0/9",
+        "::/0",
+        "2001:db8::/32",
+    ] {
+        assert!(!private_destination(prefix.parse().unwrap()));
+    }
+    for prefix in ["10.1.2.3/32", "100.96.0.0/24", "fd00::1/128"] {
+        assert!(private_destination(prefix.parse().unwrap()));
+    }
+}
+
+pub(crate) fn serve_desktop(pid: u32, nonce: &str) -> Result<()> {
+    // SAFETY: only reads this process's credentials.
+    ensure!(
+        unsafe { libc::geteuid() } == 0 && super::desktop::installed(),
+        "installed helper required"
+    );
+    let socket = UnixStream::connect(super::desktop::address(nonce)?)?;
+    let peer = socket_value(socket.as_raw_fd(), libc::SOL_LOCAL, libc::LOCAL_PEERPID)?;
+    ensure!(peer > 1 && peer as u32 == pid, "desktop owner changed");
+    serve(socket, NativeNetwork::open)
 }
 
 pub(crate) fn serve_inherited() -> Result<()> {
@@ -221,7 +282,7 @@ fn serve<N: Network>(
             last = request.id;
             let result = match (request.op.as_str(), request.setup, request.routes) {
                 ("apply-routes", None, Some(routes)) => {
-                    routes::validate(routes).and_then(|routes| network.replace(routes))
+                    validate_routes(routes).and_then(|routes| network.replace(routes))
                 }
                 ("close", None, None) => return Ok(Some(last)),
                 _ => Err(anyhow::anyhow!(

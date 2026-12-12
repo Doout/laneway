@@ -49,6 +49,7 @@ export type AdministratorSession = {
 }
 
 export type IssuedEnrollmentToken =
+  | { kind: 'mac'; token: string; fingerprint: string }
   | { kind: 'command'; token: string; heading: string; command: string }
   | { kind: 'node'; token: string; name: string; nodeClass: string; expiry: string }
   | { kind: 'user'; token: string; tokenId: string; subject: string; enrollment: string; networkName: string; leaseHours: number }

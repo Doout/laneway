@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Clipboard, KeyRound, MonitorDot, Network, Plus } from 'lucide-react'
 import { ActionPanel, Button, Callout, DataTable, DetailLayout, EmptyState, EntityTitle, Field, FilterSelect, FormLayout, FormStack, IdentityBlock, PageHeader, RecordList, ReviewPanel, Section, Status, TokenBox, Toolbar, SearchField } from '../../components/ui'
 import { controllerOrigin, useControlPlane, type ControllerNetwork, type ControllerNode, type ControllerRoute, type IssuedEnrollmentToken } from '../../lib/control-plane'
+import type { EnrollmentToken } from '../../generated/management-v1/generated/types.gen'
+import { prepareMacInvitation } from '../../lib/mac-invitation'
 import { isCanonicalIpPrefix } from '../../lib/ip-prefix'
 import { durableNodeEnrollmentCommand, userEnrollmentCommand } from '../../lib/enrollment-commands'
 import { NodePresence, useNodePresence } from './NodePresence'
@@ -159,12 +161,15 @@ export function NodeDetailPage() {
 }
 
 function EnrollmentForm({ userId }: { userId?: string }) {
-  const { inventory, request, captureSessionBinding, storeIssuedEnrollmentToken } = useControlPlane()
+  const { inventory, request, captureSessionBinding, isSessionBindingCurrent, storeIssuedEnrollmentToken } = useControlPlane()
   const navigate = useNavigate()
   const user = userId ? inventory?.accessUsers.find((candidate) => candidate.user_id === userId) : undefined
   const isUserEnrollment = Boolean(userId)
   const [name, setName] = useState('')
   const [kind, setKind] = useState(isUserEnrollment ? 'ephemeral' : 'durable')
+  const [pairingCode, setPairingCode] = useState('')
+  const [verification, setVerification] = useState('')
+  const mac = isUserEnrollment && kind === 'mac'
   const [hours, setHours] = useState('8')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -177,18 +182,25 @@ function EnrollmentForm({ userId }: { userId?: string }) {
     if (!sessionBinding) return setError('The administrator session changed. Try again.')
     setPending(true); setError('')
     try {
-      const result = await request<{ enrollment_token: string }>('/v1/admin/enrollment-tokens', { method: 'POST', body: {
+      const seal = mac ? await prepareMacInvitation(pairingCode, verification, network.network_id, controllerOrigin()) : undefined
+      if (!isSessionBindingCurrent(sessionBinding)) throw new Error('The administrator session changed. Try again.')
+      const expires = Math.floor(Date.now() / 1000) + (isUserEnrollment ? 900 : 86_400)
+      const result = await request<EnrollmentToken>('/v1/admin/enrollment-tokens', { method: 'POST', body: {
         network_id: network.network_id,
         ...(user ? { user_id: user.user_id } : {}),
         label: cleanName,
         requested_name: cleanName,
-        expires_at_unix_seconds: Math.floor(Date.now() / 1000) + (isUserEnrollment ? 900 : 86_400),
-        enrollment_class: kind,
+        expires_at_unix_seconds: expires,
+        enrollment_class: mac ? 'remembered' : kind,
         ...(isUserEnrollment ? { session_lifetime_seconds: kind === 'ephemeral' ? Number(hours) * 3600 : 0 } : { enabled_capabilities: 0 }),
       } })
       const host = new URL(controllerOrigin()).host
       if (typeof result.enrollment_token !== 'string' || result.enrollment_token.length === 0) throw new Error('The controller returned an invalid enrollment token.')
-      const issued: IssuedEnrollmentToken = {
+      if (mac && (!user || result.user_id !== user.user_id || result.enrollment_class !== 'remembered' ||
+        result.expires_at_unix_seconds !== expires || result.enabled_capabilities !== undefined)) {
+        throw new Error('The controller returned different enrollment details. Discard this invitation.')
+      }
+      const issued: IssuedEnrollmentToken = seal ? await seal(result.enrollment_token, result.expires_at_unix_seconds) : {
         kind: 'command',
         token: result.enrollment_token,
         heading: isUserEnrollment ? `${user?.name ?? 'User'} node token issued` : 'Node token issued',
@@ -204,10 +216,30 @@ function EnrollmentForm({ userId }: { userId?: string }) {
     <PageHeader title={isUserEnrollment ? `Enroll a node for ${user?.name ?? 'User'}` : 'Add node'} />
     <FormLayout form={<FormStack onSubmit={submit}>
       <Field label={isUserEnrollment ? 'Device name' : 'Node name'}><input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" /></Field>
-      {isUserEnrollment ? <><Field label="Enrollment"><select value={kind} onChange={(event) => setKind(event.target.value)}><option value="ephemeral">Ephemeral</option><option value="remembered">Remembered</option></select></Field><Field label="Lease duration (hours)"><input type="number" min="1" max="24" disabled={kind !== 'ephemeral'} value={hours} onChange={(event) => setHours(event.target.value)} /></Field></> : null}
+      {isUserEnrollment && <>
+        <Field label="Enrollment">
+          <select value={kind} onChange={event => setKind(event.target.value)} disabled={pending}>
+            <option value="ephemeral">Ephemeral</option>
+            <option value="remembered">Remembered</option>
+            <option value="mac">Laneway for Mac</option>
+          </select>
+        </Field>
+        {mac ? <>
+          <Field label="Mac pairing code" hint="Ask the user to select Copy pairing code in the Laneway menu.">
+            <input value={pairingCode} onChange={event => setPairingCode(event.target.value)} maxLength={100}
+              autoComplete="off" spellCheck={false} placeholder="mac1.…" disabled={pending} />
+          </Field>
+          <Field label="Check code" hint="Call the user and ask them to read the 12 characters on their Mac. The Mac will get the same access as their other devices.">
+            <input value={verification} onChange={event => setVerification(event.target.value)}
+              maxLength={12} autoComplete="off" spellCheck={false} disabled={pending} />
+          </Field>
+        </> : <Field label="Lease duration (hours)">
+          <input type="number" min="1" max="24" disabled={kind !== 'ephemeral'} value={hours} onChange={event => setHours(event.target.value)} />
+        </Field>}
+      </>}
       <Field label="Network"><input readOnly value={inventory?.network?.name ?? 'No network'} /></Field>
       <ErrorMessage value={error} />
-      <div className="button-row"><Button type="submit" variant="primary" disabled={pending || !inventory?.network || (isUserEnrollment && !user)}><KeyRound size={16} />{pending ? 'Issuing…' : 'Issue token'}</Button><Button to={isUserEnrollment ? `/users/${userId}` : '/networks'} variant="quiet">Cancel</Button></div>
+      <div className="button-row"><Button type="submit" variant="primary" disabled={pending || !inventory?.network || (isUserEnrollment && !user)}><KeyRound size={16} />{pending ? 'Issuing…' : mac ? 'Create Mac invitation' : 'Issue token'}</Button><Button to={isUserEnrollment ? `/users/${userId}` : '/networks'} variant="quiet">Cancel</Button></div>
     </FormStack>} review={<ReviewPanel title="Enrollment review" rows={[
       ['Network', inventory?.network?.name ?? 'No network'],
       ...(isUserEnrollment ? [['User', user?.name ?? 'Unavailable'] as [string, string]] : []),
@@ -228,10 +260,25 @@ export function TokenPage({ user = false, userId }: { user?: boolean; userId?: s
   useEffect(() => {
     if (issued) clearIssuedEnrollmentToken(issued.binding)
   }, [clearIssuedEnrollmentToken, issued])
-  if (!issued || !isSessionBindingCurrent(issued.binding) || issued.value.kind !== 'command') return <Missing title="Token unavailable" back={userId ? `/users/${userId}/enroll` : user ? '/users/new' : '/nodes/new'} />
+  if (!issued || !isSessionBindingCurrent(issued.binding) || (issued.value.kind !== 'command' && issued.value.kind !== 'mac')) return <Missing title="Token unavailable" back={userId ? `/users/${userId}/enroll` : user ? '/users/new' : '/nodes/new'} />
   const token = issued.value
+  if (token.kind === 'mac') {
+    const copy = async () => {
+      try { await navigator.clipboard.writeText(token.token); setCopyStatus('Invitation copied.') }
+      catch { setCopyStatus('Select and copy the invitation manually.') }
+    }
+    return <div className="node-token-workspace">
+      <PageHeader title="Invite this Mac" />
+      <Callout>Send this link privately to the user. It works once on the paired Mac and expires 15 minutes after issue.</Callout>
+      <TokenBox label="Encrypted invitation" value={token.token}><Button onClick={() => void copy()}><Clipboard size={15} />Copy invitation</Button></TokenBox>
+      {copyStatus && <p role="status">{copyStatus}</p>}
+      <Section title="Confirm the invitation"><p>Read this second code to the user by phone or in person. Ask them to cancel if it differs.</p><strong>{token.fingerprint}</strong></Section>
+      <Button to="/users" variant="primary">Done</Button>
+    </div>
+  }
+  const secret = token.token
   async function copyToken() {
-    try { await navigator.clipboard.writeText(token.token); setCopyStatus('Token copied.') }
+    try { await navigator.clipboard.writeText(secret); setCopyStatus('Token copied.') }
     catch { setCopyStatus('Select the token and copy it manually.') }
   }
   return <div className="node-token-workspace">

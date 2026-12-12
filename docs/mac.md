@@ -1,0 +1,103 @@
+# Laneway for Mac preview
+
+Laneway runs in the menu bar on macOS 14 or later. You need a Mac administrator
+to approve network changes. Once you connect, you can use your usual browser,
+file manager or SSH client.
+
+## Join a network
+
+1. Install the package for your Mac and open Laneway in Applications.
+2. Click the shield in the menu bar. Choose **Copy pairing code** and send
+   the code to your network administrator. Keep Laneway open.
+3. Call your administrator and read the 12 characters on your Mac to them.
+   They will send you an invitation link. Open it or choose **Paste invitation**.
+4. Check the network address. Ask your administrator to read the second code
+   to you. If the address or code differs, cancel. Otherwise choose
+   **Join network** and approve the macOS prompt.
+5. Open a service you have permission to use. For example, open the private
+   site your administrator shared. **Connected** means Laneway has a working
+   network path and a valid policy. It cannot tell you whether the site is up.
+
+Click the shield to disconnect or switch networks. Settings lets you add a
+network or open Laneway at login. The app starts disconnected. It tries to
+restore a lost connection while the session is active. Quitting ends the session.
+
+If you quit before joining, send your new pairing code and ask for another
+link. The old link needs the private key that Laneway discarded when you quit.
+
+## Invite someone
+
+[Set up the controller and Connector](../README.md#quick-start) first. Check
+that HTTPS discovery works at the console address and that the network has
+a relay and an approved private route.
+
+1. In **People**, open the user's record. Review their direct and team grants.
+   This Mac gets the same access as their other devices.
+2. Choose **Enroll node**, name the Mac and select **Laneway for Mac**.
+   Paste the user's pairing code.
+3. Verify the user's identity over a separate channel. Enter the check code
+   they read to you, then choose **Create Mac invitation**.
+4. Send the link privately. It works once and expires 15 minutes after issue.
+   Read the second code to the user so they can compare it before joining.
+
+If a connection drops during enrollment, check the user's devices and revoke
+any unused identity before issuing a replacement. When someone retires a Mac,
+revoke it on the controller. **Forget network** only removes the local login.
+
+## What the Mac trusts
+
+The controller issues identities and decides which services the user can reach.
+An invitation adds no grants, routing privileges or exit permissions. If the
+controller goes offline, the last valid policy can remain in effect until its
+lease expires. Ordinary internet traffic stays outside Laneway.
+
+The Mac generates a P-256 key in memory. The console checks the first 48 bits
+of the public key's SHA-256 digest before it requests a remembered login for
+the user. Anyone with the public pairing code can create a different link.
+The second check covers the encrypted invitation and helps the user detect
+a substitution.
+
+Web Crypto and CryptoKit derive an AES-256-GCM key with ECDH and HKDF-SHA256.
+They use the sender's uncompressed public key as salt and
+`laneway.mac.invite.v1` as context. The link contains that public key, a
+12-byte nonce, the ciphertext and its authentication tag.
+
+The app sends the decrypted invitation to Rust over a pipe. Before redeeming
+the token, Rust checks the network ID, controller service ID and CA digest
+against fresh HTTPS discovery. The console and the Mac both handle the
+plaintext token. The controller still accepts bearer tokens, including
+through the CLI. Pairing does not prove hardware identity.
+
+Rust stores node keys in owner-only files under
+`~/Library/Application Support/Laneway/Mac/profiles`, separate from CLI logins.
+The Mac account and root can read those files. This preview does not use
+Keychain or hardware-backed keys.
+
+Only the utun helper needs administrator approval. It receives no node keys.
+The client checks that the helper runs as root. The helper checks the client
+process ID. It restricts new and updated routes to RFC 1918, carrier-grade NAT
+and IPv6 unique-local addresses. The app cannot select an exit node.
+
+## Build and verify
+
+On a Mac with Swift, Rust and Node 24, run these commands at the repository root.
+
+```sh
+sh macos/test.sh
+cargo test --manifest-path rust/Cargo.toml --locked -p lanewayd-rs --lib --bin lanewayd-rs
+sh macos/package.sh
+```
+
+The local package in `dist/` targets the build Mac's architecture. Use it
+for development only. CI does not publish packages.
+
+For distribution, set `VERSION`, `BUILD_NUMBER`, `MAC_SIGN_IDENTITY`,
+`MAC_INSTALLER_IDENTITY` and `MAC_NOTARY_PROFILE`. The script signs the app,
+runtime and installer. It submits the installer to Apple, staples the ticket
+and checks the result with Gatekeeper.
+
+Before release, use a clean Mac and a disposable network. Check the signing
+identity and try both approving and cancelling the prompt. Test an allowed
+service and a denied one. Revoke access and check what happens when the lease
+expires. Test sleep, wake and network changes. Verify that private routes
+disappear after both a normal quit and a forced exit.

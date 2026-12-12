@@ -73,6 +73,12 @@ pub fn macos_network_helper() -> anyhow::Result<()> {
     tun::serve_inherited()
 }
 
+/// Handle one approved Mac session without loading the node keys.
+#[cfg(target_os = "macos")]
+pub fn macos_desktop_helper(pid: u32, nonce: &str) -> anyhow::Result<()> {
+    tun::serve_desktop(pid, nonce)
+}
+
 fn product_version() -> &'static str {
     option_env!("LANEWAY_PRODUCT_VERSION")
         .filter(|value| {

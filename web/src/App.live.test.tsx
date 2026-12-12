@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as macInvitations from './lib/mac-invitation'
 import { App } from './App.live'
 import { ControlPlaneProvider } from './lib/control-plane'
 
@@ -316,6 +317,41 @@ describe('shipped live application authorization', () => {
 
     expect(await screen.findByRole('heading', { name: heading })).toBeVisible()
     expect(screen.getByText(command)).toBeVisible()
+  })
+
+  it('binds Mac pairing to a remembered user and displays only the encrypted link', async () => {
+    vi.stubEnv('MODE', 'live')
+    const userId = '4'.repeat(32)
+    const secret = 'one-time-private-token'
+    const seal = vi.fn(async () => ({ kind: 'mac' as const, token: 'laneway://join/v1/sealed', fingerprint: 'A12BC34DE56F' }))
+    const prepare = vi.spyOn(macInvitations, 'prepareMacInvitation').mockResolvedValue(seal)
+    try {
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input)
+        if (path.endsWith('/auth/session')) return response(session(['network.list', 'enrollment.issue', 'acl.read']))
+        if (path.includes('/networks?')) return managementResponse({ networks: [{ network_id: networkId, name: 'Home', ipv4_pool: '100.64.0.0/24', configuration_epoch: 1, created_at_unix_seconds: 1_700_000_000 }] })
+        if (path.includes('/acl-rules?')) return managementResponse({ acl_rules: [] })
+        if (path.includes('/access-subjects')) return managementResponse({ users: [{ user_id: userId, network_id: networkId, name: 'Alex', enabled: true, created_at_unix_seconds: 1_700_000_000, updated_at_unix_seconds: 1_700_000_000 }], teams: [], memberships: [], grants: [] })
+        if (path.endsWith('/enrollment-tokens')) {
+          const body = JSON.parse(String(init?.body))
+          expect(body).toMatchObject({ network_id: networkId, user_id: userId, enrollment_class: 'remembered', session_lifetime_seconds: 0 })
+          expect(body.enabled_capabilities).toBeUndefined()
+          return managementResponse({ ...body, enrollment_token: secret })
+        }
+        throw new Error('Unexpected request')
+      }))
+      renderPath(`/users/${userId}/enroll`)
+      fireEvent.change(await screen.findByLabelText('Device name'), { target: { value: 'Laptop' } })
+      fireEvent.change(screen.getByLabelText('Enrollment'), { target: { value: 'mac' } })
+      fireEvent.change(screen.getByLabelText('Mac pairing code'), { target: { value: 'mac1.test' } })
+      fireEvent.change(screen.getByLabelText('Check code'), { target: { value: '123456789ABC' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Create Mac invitation' }))
+      expect(await screen.findByText('laneway://join/v1/sealed')).toBeVisible()
+      expect(prepare).toHaveBeenCalledWith('mac1.test', '123456789ABC', networkId, window.location.origin)
+      expect(seal).toHaveBeenCalledWith(secret, expect.any(Number))
+      expect(document.body.textContent).not.toContain(secret)
+      expect(screen.queryByText('Command')).not.toBeInTheDocument()
+    } finally { prepare.mockRestore() }
   })
 
   it('reports configured inventory without presenting relay enablement as runtime health', async () => {
