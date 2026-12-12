@@ -9,6 +9,7 @@ struct MenuPanel: View {
 
   enum Page: String {
     case home = "Laneway"
+    case services = "Private services"
     case details = "Connection details"
     case support = "Support summary"
   }
@@ -49,6 +50,8 @@ struct MenuPanel: View {
         }
       } else if pairing {
         PairingPanel(model: model)
+      } else if current == .services {
+        PrivateServices(model: model)
       } else if current == .details, let report = model.heartbeat {
         ConnectionDetails(report: report)
       } else if current == .support, let report = model.heartbeat {
@@ -161,6 +164,7 @@ struct MenuPanel: View {
           }
         }
         Divider().padding(.vertical, 5)
+        destination(.services, symbol: "square.grid.2x2")
         destination(.details, symbol: "info.circle")
         destination(.support, symbol: "lifepreserver")
       } else if model.phase == .idle && model.message == nil {
@@ -225,11 +229,13 @@ func hint(_ text: String) -> some View {
     .fixedSize(horizontal: false, vertical: true)
 }
 
-private struct CopyValue: View {
+struct CopyValue: View {
   let text: String
+  var canCopy: () -> Bool = { true }
   @ViewState private var copied: String?
   var body: some View {
     Button {
+      guard canCopy() else { return }
       NSPasteboard.general.clearContents()
       if NSPasteboard.general.setString(text, forType: .string) { copied = text }
     } label: {

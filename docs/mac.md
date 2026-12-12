@@ -24,6 +24,16 @@ to see the network and device IDs, assigned addresses, selected routes and
 expiry dates. The path distinguishes direct traffic, QUIC relay and
 TCP fallback. If the daemon stops reporting, these details disappear.
 
+Open **Private services** and search by name, address or port. Click an
+address to copy it. For an SMB file share, open Finder, press Command-K
+and enter `smb://` followed by the address.
+
+The list shows named services your administrator has shared with this Mac
+on enrolled devices. It excludes subnet ranges and access granted only by
+firewall rules. Laneway uses the Mac's device certificate to refresh the
+list while it's open. Each result lasts at most 30 seconds. Disconnecting
+or a failed refresh clears the list. Your Mac's DNS settings stay the same.
+
 For help, open **Support summary**. Check the text before copying it.
 The summary includes the version, path, route count and certificate renewal
 status. Addresses, network and device IDs, route prefixes and secrets stay

@@ -10,3 +10,7 @@ swiftc -swift-version 5 -enable-bare-slash-regex -target "$(uname -m)-apple-maco
   macos/Tests/ConnectionTests.swift -o "$work/connection"
 node macos/Tests/roundtrip.mjs "$work/pairing" "$work/connection"
 "$work/connection"
+swiftc -swift-version 5 -enable-bare-slash-regex -target "$(uname -m)-apple-macosx14.0" \
+  -warnings-as-errors macos/Sources/Pairing.swift macos/Sources/ServiceDirectory.swift \
+  macos/Tests/ServiceDirectoryTests.swift -o "$work/services"
+"$work/services"
