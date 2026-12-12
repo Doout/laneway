@@ -15,6 +15,9 @@ struct MenuPanel: View {
         Menu {
           Toggle(
             "Open at login", isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() }))
+          Toggle(
+            "Connection alerts", isOn: Binding(get: { model.alerts }, set: model.setAlerts))
+            .disabled(model.requestingAlerts)
           if !model.networks.isEmpty {
             Button("Add network…") { model.pairingVisible = true }.disabled(busy)
             Button("Forget network…", role: .destructive) { model.forget() }.disabled(busy)
@@ -104,12 +107,15 @@ struct MenuPanel: View {
       DisclosureGroup("Connection details") {
         ConnectionDetails(report: report)
       }.foregroundStyle(.secondary)
+    } else if model.phase == .recovering {
+      Text("Waiting for a fresh connection check. If this continues, check your internet connection, then disconnect and reconnect.")
+        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     } else if model.phase == .starting {
       Text("Approve the network request when macOS asks.")
         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
     if busy {
-      Button(active ? "Disconnect" : "Cancel", action: model.stop)
+      Button(active || model.phase == .recovering ? "Disconnect" : "Cancel", action: model.stop)
         .controlSize(.large).disabled(model.phase == .joining || model.phase == .stopping)
     } else {
       action("Connect", model.connect)

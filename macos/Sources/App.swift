@@ -8,6 +8,7 @@ final class LanewayApp: NSObject, NSApplicationDelegate {
   private let popover = NSPopover()
   private var item: NSStatusItem!
   private var timer: Timer?
+  private var quitTimeout: Task<Void, Never>?
 
   static func main() {
     let app = NSApplication.shared
@@ -23,6 +24,11 @@ final class LanewayApp: NSObject, NSApplicationDelegate {
     item.button?.action = #selector(toggle)
     popover.behavior = .transient
     popover.contentViewController = NSHostingController(rootView: MenuPanel(model: model))
+    let workspace = NSWorkspace.shared.notificationCenter
+    workspace.addObserver(self, selector: #selector(sleepChanged(_:)),
+      name: NSWorkspace.willSleepNotification, object: nil)
+    workspace.addObserver(self, selector: #selector(sleepChanged(_:)),
+      name: NSWorkspace.didWakeNotification, object: nil)
     model.onChange = { [weak self] in self?.refreshIcon() }
     refreshIcon()
     timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -32,6 +38,10 @@ final class LanewayApp: NSObject, NSApplicationDelegate {
       await model.load()
       if model.networks.isEmpty || model.invitation != nil { show() }
     }
+  }
+
+  @objc private func sleepChanged(_ note: Notification) {
+    model.sleepChanged(note.name == NSWorkspace.willSleepNotification)
   }
 
   private func refreshIcon() {
@@ -64,7 +74,27 @@ final class LanewayApp: NSObject, NSApplicationDelegate {
     show()
   }
 
-  func applicationWillTerminate(_ notification: Notification) {
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    if model.phase == .idle { return .terminateNow }
+    if model.phase == .joining {
+      model.message = "Wait for Laneway to finish joining before quitting."
+      show()
+      return .terminateCancel
+    }
+    if model.onStopped != nil { return .terminateCancel }
+    // Keep the main run loop processing the runtime's termination handler.
+    model.onStopped = { [weak self] clean in
+      self?.quitTimeout?.cancel()
+      if clean { sender.terminate(nil) } else { self?.show() }
+    }
     model.stop()
+    quitTimeout = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(15)) } catch { return }
+      guard let self, model.onStopped != nil else { return }
+      model.onStopped = nil
+      model.message = "Disconnect is taking longer than expected. Check the connection before quitting."
+      show()
+    }
+    return .terminateCancel
   }
 }
