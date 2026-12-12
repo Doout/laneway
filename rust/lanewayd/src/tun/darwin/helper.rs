@@ -1,4 +1,6 @@
 //! Framed socket protocol shared with the credential-free macOS network helper.
+mod desktop;
+pub(crate) use service::serve_desktop;
 mod service;
 pub(crate) use service::serve_inherited;
 use std::{
@@ -82,6 +84,23 @@ pub(super) struct Session {
 
 impl Session {
     pub fn open(setup: &Setup) -> Result<(Self, String, OwnedFd)> {
+        let (socket, child) = if desktop::installed() {
+            desktop::authorize()?
+        } else {
+            Self::inherited()?
+        };
+        let mut session = Self {
+            socket,
+            child: Some(child),
+            last_id: 0,
+        };
+        session.socket.set_read_timeout(Some(TIMEOUT))?;
+        session.socket.set_write_timeout(Some(TIMEOUT))?;
+        let (name, fd) = session.setup(setup)?;
+        Ok((session, name, fd))
+    }
+
+    fn inherited() -> Result<(UnixStream, Child)> {
         let helper = trusted_executable(Path::new(HELPER))
             .context("macOS network helper is not installed or trusted")?;
         let (socket, inherited) = UnixStream::pair()?;
@@ -104,15 +123,7 @@ impl Session {
         // Dropping Command closes the parent copies of the helper's end.
         let child = command.spawn().context("start macOS network helper")?;
         drop(command);
-        let mut session = Self {
-            socket,
-            child: Some(child),
-            last_id: 0,
-        };
-        session.socket.set_read_timeout(Some(TIMEOUT))?;
-        session.socket.set_write_timeout(Some(TIMEOUT))?;
-        let (name, fd) = session.setup(setup)?;
-        Ok((session, name, fd))
+        Ok((socket, child))
     }
 
     fn setup(&mut self, setup: &Setup) -> Result<(String, OwnedFd)> {

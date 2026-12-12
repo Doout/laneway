@@ -29,6 +29,9 @@ use super::{
 #[derive(Args)]
 pub(super) struct Options {
     domain: Option<String>,
+    #[cfg(target_os = "macos")]
+    #[arg(skip)]
+    desktop: bool,
     #[arg(long)]
     token_file: Option<PathBuf>,
     #[arg(long, conflicts_with = "ephemeral")]
@@ -84,6 +87,23 @@ impl Session {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(super) async fn desktop(domain: String) -> Result<()> {
+    run(Options {
+        domain: Some(domain),
+        desktop: true,
+        token_file: None,
+        ephemeral: false,
+        remembered: false,
+        route: Vec::new(),
+        exit: None,
+        failure_mode: "closed".into(),
+        dns: Vec::new(),
+        local_lan: Vec::new(),
+    })
+    .await
+}
+
 pub(super) async fn run(options: Options) -> Result<()> {
     #[cfg(target_os = "linux")]
     ensure!(
@@ -106,7 +126,13 @@ pub(super) async fn run(options: Options) -> Result<()> {
         )?,
     };
     let mut metadata = bootstrap::fetch(&domain).await?;
-    metadata.current_artifact()?;
+    #[cfg(target_os = "macos")]
+    let desktop = options.desktop;
+    #[cfg(not(target_os = "macos"))]
+    let desktop = false;
+    if !desktop {
+        metadata.current_artifact()?;
+    }
     let network = metadata.network_id.parse::<Id>()?;
     let directory = tempfile::Builder::new()
         .prefix("laneway-connect-")
@@ -136,6 +162,10 @@ pub(super) async fn run(options: Options) -> Result<()> {
     };
 
     let shutdown = crate::shutdown_signal()?;
+    #[cfg(target_os = "macos")]
+    let shutdown = async {
+        tokio::select! { () = shutdown => (), () = super::desktop::owner_closed(), if desktop => () }
+    };
     tokio::pin!(shutdown);
     loop {
         let config = config(
@@ -148,13 +178,20 @@ pub(super) async fn run(options: Options) -> Result<()> {
             exit,
         )?;
         let deadline = Duration::from_secs(session.renewal_at()?.saturating_sub(now()?));
+        #[cfg(target_os = "macos")]
+        let socket = config.socket_path.clone();
         let agent = Agent::new(config)?;
+        #[cfg(target_os = "macos")]
+        let status_updates = || super::desktop::report(socket, network, node);
+        #[cfg(not(target_os = "macos"))]
+        let status_updates = std::future::pending::<()>;
         let mut ended = None;
         agent
             .run_until(async {
                 ended = tokio::select! {
                     biased;
                     () = &mut shutdown => Some(false),
+                    () = status_updates(), if desktop => Some(false),
                     () = tokio::time::sleep(deadline) => Some(true),
                 };
             })
@@ -171,9 +208,11 @@ pub(super) async fn run(options: Options) -> Result<()> {
         let updated = store
             .renew(&domain, &saved.profile.generation, &metadata)
             .await?;
-        println!(
-            "laneway refreshed saved login network={network} node={node}; reconnecting authorized routes"
-        );
+        if !desktop {
+            println!(
+                "laneway refreshed saved login network={network} node={node}; reconnecting authorized routes"
+            );
+        }
         session = Session::Saved(updated);
     }
 }

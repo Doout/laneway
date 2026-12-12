@@ -4,6 +4,8 @@ Laneway connects clients to Linux hosts and private networks through an
 encrypted IP overlay. The rootless client exposes an authenticated SOCKS5 proxy
 on loopback. System clients can route traffic directly through a tunnel.
 
+For invitation-based setup without Terminal, see the [Mac menu bar preview](docs/mac.md).
+
 ## Quick start
 
 This setup connects a laptop to a private subnet through an unprivileged Docker

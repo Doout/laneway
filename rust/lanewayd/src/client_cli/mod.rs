@@ -9,6 +9,8 @@ mod connect;
 mod connector;
 #[cfg(target_os = "linux")]
 mod control;
+#[cfg(target_os = "macos")]
+mod desktop;
 mod enrollment;
 #[cfg(target_os = "linux")]
 mod ephemeral_exit;
@@ -131,6 +133,9 @@ enum Command {
     EnrollExit(join::Options),
     /// Generate a random Laneway ID.
     Id,
+    #[cfg(target_os = "macos")]
+    #[command(hide = true, subcommand)]
+    Desktop(desktop::Operation),
     /// Save a renewable user login.
     Login {
         domain: String,
@@ -257,6 +262,8 @@ pub(crate) fn run(args: impl Iterator<Item = OsString>) -> Result<()> {
             operation,
         } => runtime()?.block_on(admin::run(connection, operation)),
         Command::Bootstrap { operation } => runtime()?.block_on(bootstrap::run(operation)),
+        #[cfg(target_os = "macos")]
+        Command::Desktop(operation) => desktop::run(operation),
         Command::Login { domain, token_file } => {
             runtime()?.block_on(enrollment::login(&domain, token_file.as_deref()))
         }

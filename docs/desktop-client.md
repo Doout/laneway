@@ -1,5 +1,7 @@
 # Desktop client foundation
 
+The [native Mac menu app](mac.md) uses a dedicated Rust session. This document covers the separate Tauri client.
+
 The desktop source lives in `desktop/`. It is a standalone Tauri endpoint
 application; it does not reuse or embed the administrator console.
 
