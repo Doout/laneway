@@ -155,8 +155,8 @@ For writes that list `expected_configuration_epoch` in OpenAPI, pass the
 network's last observed `configuration_epoch` as that query parameter. The
 controller checks it after authorization in the same transaction as the
 write. HTTP 409 means you need to read the network again and review the
-conflict. Omitting the parameter preserves existing clients' unconditional
-writes. Gateway operations use their own `If-Match` contract.
+conflict. Where the parameter is optional, omitting it preserves existing
+clients' unconditional writes. Gateway operations use their own `If-Match` contract.
 
 `POST /users/{user_id}/offboard` requires `expected_configuration_epoch`
 in the JSON body. It requires `acl.manage`, `node.manage` and
@@ -188,6 +188,28 @@ Enrollment-token expiry must be strictly in the future and no more than 30
 days after the controller's current time. Bootstrap-bundle expiry must be
 strictly in the future and no more than 10 minutes after the controller's
 current time.
+
+## Access manifests
+
+`POST /networks/{network_id}/access-plan` requires `acl.read`. It returns
+the differences between the network and a v1 manifest, without changing
+the network. Browser requests require CSRF protection for both operations.
+`POST /networks/{network_id}/access-apply` also requires `acl.manage`
+and the `expected_configuration_epoch` query parameter. A stale epoch
+returns 409. Both operations use a single database transaction.
+
+Each list accepts up to 128 distinct relationships. A membership identifies
+a team and user. A grant identifies a user or team, a resource and a service.
+`present` sets the desired state. Omitted relationships stay unchanged.
+The response lists only changes, in input order within each list. Apply
+records the actor for each change. Any failure rolls back the entire batch.
+Reapplying at the current epoch returns `changed: false` and leaves the
+epoch unchanged if the listed relationships already match.
+
+The [CLI](../docs/operations.md#review-and-apply-team-access) adds a
+SHA-256 digest of the input file to the response and checks that digest
+locally before applying. The server does not require a signed plan or
+enforce a separate reviewer.
 
 ## Responses, correlation, and session renewal
 

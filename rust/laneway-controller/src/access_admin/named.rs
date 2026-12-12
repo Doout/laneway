@@ -154,6 +154,15 @@ impl Editor<'_, '_> {
         Ok(value)
     }
 
+    pub(super) fn require_grant_targets(&self, resource: Id, service: Id) -> Result<()> {
+        self.require(
+            "SELECT 1 FROM access_resources WHERE id=? AND network_id=? AND enabled=1",
+            resource,
+        )?;
+        self.require("SELECT 1 FROM access_services WHERE id=? AND network_id=? AND enabled=1 AND ports_sealed=1",service)?;
+        Ok(())
+    }
+
     pub(super) fn resource_grant(
         &self,
         subject: Subject,
@@ -166,11 +175,7 @@ impl Editor<'_, '_> {
             user,
             team,
         } = self.resolve_subject(subject)?;
-        self.require(
-            "SELECT 1 FROM access_resources WHERE id=? AND network_id=? AND enabled=1",
-            resource,
-        )?;
-        self.require("SELECT 1 FROM access_services WHERE id=? AND network_id=? AND enabled=1 AND ports_sealed=1",service)?;
+        self.require_grant_targets(resource, service)?;
         let id = next_id()?;
         conflict(self.tx.execute("INSERT INTO access_resource_grants(id,network_id,subject_kind,user_id,team_id,resource_id,service_id,created_at)
             VALUES(?,?,?,?,?,?,?,?)",

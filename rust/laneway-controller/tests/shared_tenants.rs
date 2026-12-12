@@ -301,6 +301,28 @@ async fn test_offboarding(
     let epoch = network_info["configuration_epoch"]
         .as_u64()
         .context("missing epoch")?;
+    let manifest = json!({"version":1, "network_id":network.to_string(),
+        "memberships":[], "resource_grants":[]});
+    let apply = format!("{base}/access-apply");
+    assert_eq!(
+        post(&apply, own, manifest.clone()).await?.status(),
+        StatusCode::BAD_REQUEST
+    );
+    for (path, applied) in [
+        (format!("{base}/access-plan"), false),
+        (
+            format!("{apply}?expected_configuration_epoch={epoch}"),
+            true,
+        ),
+    ] {
+        let response = post(&path, own, manifest.clone())
+            .await?
+            .error_for_status()?;
+        let diff: Value = serde_json::from_slice(&response.bytes().await?)?;
+        assert_eq!(diff["applied"], applied);
+        assert_eq!(diff["changed"], false);
+        assert_eq!(diff["configuration_epoch"], epoch);
+    }
     let stale = format!("{base}/teams?expected_configuration_epoch={}", epoch - 1);
     assert_eq!(
         post(&stale, own, json!({"name":"Stale team"}))

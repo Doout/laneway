@@ -20,6 +20,8 @@ use serde::Deserialize;
 
 pub(super) enum Route<'a> {
     Inventory(&'a str),
+    PlanAccess(&'a str),
+    ApplyAccess(&'a str),
     PrivateDns(&'a str),
     EndpointStatuses(&'a str),
     Topology(&'a str),
@@ -69,6 +71,8 @@ impl<'a> Route<'a> {
         use Route::*;
         Some(match parts {
             ["", "v1", "admin", "networks", id, "access-subjects"] => Inventory(id),
+            ["", "v1", "admin", "networks", id, "access-plan"] => PlanAccess(id),
+            ["", "v1", "admin", "networks", id, "access-apply"] => ApplyAccess(id),
             ["", "v1", "admin", "networks", id, "private-dns"] => PrivateDns(id),
             ["", "v1", "admin", "networks", id, "endpoint-statuses"] => EndpointStatuses(id),
             ["", "v1", "admin", "networks", id, "topology"] => Topology(id),
@@ -190,6 +194,8 @@ impl<'a> Route<'a> {
             | Self::RevokeNode(_)
             | Self::IssueNodeRecovery(_)
             | Self::RelayDisable(_)
+            | Self::PlanAccess(_)
+            | Self::ApplyAccess(_)
             | Self::PolicyPreview(_)
             | Self::Diagnostics(_)
             | Self::AdvanceFleetUpdate(..)
@@ -360,7 +366,10 @@ pub(super) async fn handle(
         route,
         Route::NodeLocation(_) | Route::AdvanceFleetUpdate(..) | Route::AcknowledgeAlert(..)
     );
-    let access = if matches!(route, Route::PolicyPreview(_) | Route::Diagnostics(_)) {
+    let access = if matches!(
+        route,
+        Route::PlanAccess(_) | Route::PolicyPreview(_) | Route::Diagnostics(_)
+    ) {
         BrowserAccess::Query
     } else if matches!(*req.method(), Method::GET | Method::HEAD) {
         BrowserAccess::Read
@@ -455,6 +464,8 @@ async fn decode(
 ) -> Result<Action, Failure> {
     Ok(match route {
         Route::Inventory(net) => Action::Inventory(parse(net)?),
+        Route::PlanAccess(net) => Action::PlanAccess(parse(net)?, required_json_form(req).await?),
+        Route::ApplyAccess(net) => Action::ApplyAccess(parse(net)?, required_json_form(req).await?),
         Route::PrivateDns(net) => Action::PrivateDns(parse(net)?),
         Route::OperationalAlerts(net) => Action::OperationalAlerts(parse(net)?),
         Route::AcknowledgeAlert(net, id) => Action::AcknowledgeAlert(parse(net)?, parse(id)?),

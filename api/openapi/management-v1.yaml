@@ -873,6 +873,71 @@ paths:
           $ref: './components.yaml#/components/responses/ACLRule'
         default:
           $ref: './components.yaml#/components/responses/Error'
+  /v1/admin/networks/{network_id}/access-plan:
+    post:
+      operationId: planNetworkAccess
+      tags: [Access]
+      summary: Preview membership and resource grant changes.
+      description: Requires acl.read. Omitted relationships remain unchanged.
+      security:
+        - administratorSession: []
+          administratorCsrfCookie: []
+          administratorCsrfHeader: []
+        - rootBearer: []
+        - serviceAccessToken: []
+      parameters:
+        - $ref: './components.yaml#/components/parameters/NetworkID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components.yaml#/components/schemas/AccessManifest'
+      responses:
+        '200':
+          description: Changes in manifest order and the network configuration epoch.
+          content:
+            application/json:
+              schema:
+                $ref: './components.yaml#/components/schemas/AccessDiff'
+        default:
+          $ref: './components.yaml#/components/responses/Error'
+  /v1/admin/networks/{network_id}/access-apply:
+    post:
+      operationId: applyNetworkAccess
+      tags: [Access]
+      summary: Apply membership and resource grant changes in a single transaction.
+      description: Requires acl.read and acl.manage. Omitted relationships remain unchanged.
+      security:
+        - administratorSession: []
+          administratorCsrfCookie: []
+          administratorCsrfHeader: []
+        - rootBearer: []
+        - serviceAccessToken: []
+      parameters:
+        - $ref: './components.yaml#/components/parameters/NetworkID'
+        - name: expected_configuration_epoch
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components.yaml#/components/schemas/AccessManifest'
+      responses:
+        '200':
+          description: Changes in manifest order and the network configuration epoch.
+          content:
+            application/json:
+              schema:
+                $ref: './components.yaml#/components/schemas/AccessDiff'
+        default:
+          $ref: './components.yaml#/components/responses/Error'
   /v1/admin/networks/{network_id}/access-subjects:
     get:
       operationId: getNetworkAccessInventory

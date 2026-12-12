@@ -30,6 +30,7 @@ export function AccessPage() {
   ]
   return <div className="traffic-workspace">
     <PageHeader title="Access" action={<div className="button-row">
+      <Button to="/access/catalog">Resources and services</Button>
       <Button to="/users" variant="quiet"><Users aria-hidden="true" size={16} />People and teams</Button>
       {networkId && hasPermission('acl.manage', networkId) ? <Button to="/access/new" variant="primary"><ShieldCheck aria-hidden="true" size={16} />Add traffic rule</Button> : null}
     </div>} />

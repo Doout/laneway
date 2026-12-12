@@ -32,6 +32,68 @@ understands every selector, you can preview enabling or disabling one rule.
 The preview keeps the user's managed access in place. It sends no traffic
 and saves no changes. Open the service from the device to test connectivity.
 
+## Give a person or team access
+
+In **Access**, open **Resources and services**. Add an enrolled device or
+an address range within an approved route. Then add a service, for example
+TCP port 443. Open the person or team in **People** and grant that service
+on the resource. Check the result from the person's device.
+
+**Private DNS names** shows the controller's directory for administrators.
+It does not change a device's resolver settings or show what a particular
+device can resolve.
+
+## Review and apply team access
+
+For automation, save a file like this as `access.json`. Substitute the
+existing IDs from your network. Set `present` to `false` to remove a
+relationship. Omitting a relationship leaves it alone.
+
+```json
+{
+  "version": 1,
+  "network_id": "<network>",
+  "memberships": [
+    {"team_id": "<team>", "user_id": "<user>", "present": true}
+  ],
+  "resource_grants": [
+    {
+      "subject_kind": "team",
+      "subject_id": "<team>",
+      "resource_id": "<resource>",
+      "service_id": "<service>",
+      "present": true
+    }
+  ]
+}
+```
+
+Use a service principal with `acl.read` for the target network. Keep
+the controller identity pins and CA fixed between review and apply.
+
+```sh
+access_request() {
+  laneway controller "$@" --controller "$CONTROLLER_URL" --ca "$CA_FILE" \
+    --controller-network-id "$CONTROLLER_NETWORK_ID" \
+    --controller-service-id "$CONTROLLER_SERVICE_ID" \
+    --admin-token-file "$TOKEN_FILE" --file access.json
+}
+access_request access-plan
+```
+
+Review the listed additions and removals. Copy `configuration_epoch` and
+`manifest_sha256` from that result into `EPOCH` and `DIGEST`. Switch
+`TOKEN_FILE` to a principal with both `acl.read` and `acl.manage`.
+
+```sh
+access_request access-apply --expected-configuration-epoch "$EPOCH" \
+  --manifest-sha256 "$DIGEST"
+```
+
+If the file changes or the network moves ahead, plan again. After a timeout,
+check the plan and audit log before retrying. An empty plan means the listed
+relationships already match.
+
 ## Remove access
 
 - To cancel an unused invitation, open **People** and expand **Enrollment invitations**.

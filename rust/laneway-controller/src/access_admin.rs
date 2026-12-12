@@ -3,6 +3,7 @@ mod acl;
 mod devices;
 mod inventory;
 mod named;
+mod plan;
 mod policy_history;
 mod relays;
 mod routes;
@@ -39,6 +40,8 @@ pub enum AccessError {
 
 pub enum Request {
     Inventory(Id),
+    PlanAccess(Id, laneway_protocol::access::Manifest),
+    ApplyAccess(Id, laneway_protocol::access::Manifest),
     PrivateDns(Id),
     EndpointStatuses(Id, usize),
     Topology(Id, usize),
@@ -147,7 +150,10 @@ pub enum BrowserAccess {
 
 impl Request {
     fn browser_access(&self) -> BrowserAccess {
-        if matches!(self, Self::PolicyPreview(..) | Self::Diagnostics(..)) {
+        if matches!(
+            self,
+            Self::PlanAccess(..) | Self::PolicyPreview(..) | Self::Diagnostics(..)
+        ) {
             BrowserAccess::Query
         } else if self.is_read() {
             BrowserAccess::Read
@@ -160,6 +166,7 @@ impl Request {
         matches!(
             self,
             Self::Inventory(_)
+                | Self::PlanAccess(..)
                 | Self::ListInvitations(..)
                 | Self::PrivateDns(_)
                 | Self::EndpointStatuses(..)
@@ -210,6 +217,8 @@ impl Request {
     fn scope(&self, tx: &Transaction<'_>) -> Result<Scope> {
         let object = match self {
             Self::Inventory(net)
+            | Self::PlanAccess(net, ..)
+            | Self::ApplyAccess(net, ..)
             | Self::ListInvitations(net, ..)
             | Self::PrivateDns(net)
             | Self::EndpointStatuses(net, _)
@@ -303,6 +312,14 @@ impl Request {
         }
         let data = match self {
             Self::Inventory(_) => inventory::read(tx, net),
+            Self::PlanAccess(_, manifest) => editor.access_plan(manifest, false),
+            Self::ApplyAccess(_, manifest) => {
+                ensure!(
+                    expected_epoch.is_some(),
+                    AccessError::Invalid("applying access requires expected_configuration_epoch")
+                );
+                editor.access_plan(manifest, true)
+            }
             Self::PrivateDns(_) => crate::enrollment::private_dns::admin_catalog(tx, net, now),
             Self::EndpointStatuses(_, limit) => {
                 crate::endpoint_status::inventory(tx, net, limit, now)
@@ -503,6 +520,9 @@ impl SessionStore {
             actor.authorize(tx, permission, None)?;
             let scope = req.scope(tx)?;
             scope.conceal(actor.authorize(tx, permission, Some(scope.network)))?;
+            if matches!(req, Request::ApplyAccess(..)) {
+                scope.conceal(actor.authorize(tx, "acl.read", Some(scope.network)))?;
+            }
             if matches!(req, Request::OffboardUser(..)) {
                 for additional in ["node.manage", "enrollment.issue"] {
                     scope.conceal(actor.authorize(tx, additional, Some(scope.network)))?;

@@ -1737,6 +1737,80 @@ components:
           $ref: '#/components/schemas/UnixSeconds'
         updated_at_unix_seconds:
           $ref: '#/components/schemas/UnixSeconds'
+    DesiredMembership:
+      type: object
+      additionalProperties: false
+      required: [team_id, user_id, present]
+      properties:
+        team_id:
+          $ref: '#/components/schemas/Identifier'
+        user_id:
+          $ref: '#/components/schemas/Identifier'
+        present:
+          type: boolean
+    DesiredResourceGrant:
+      type: object
+      additionalProperties: false
+      required: [subject_kind, subject_id, resource_id, service_id, present]
+      properties:
+        subject_kind:
+          $ref: '#/components/schemas/AccessSubjectKind'
+        subject_id:
+          $ref: '#/components/schemas/Identifier'
+        resource_id:
+          $ref: '#/components/schemas/Identifier'
+        service_id:
+          $ref: '#/components/schemas/Identifier'
+        present:
+          type: boolean
+    AccessManifest:
+      type: object
+      additionalProperties: false
+      required: [version, network_id, memberships, resource_grants]
+      properties:
+        version:
+          type: integer
+          enum: [1]
+        network_id:
+          $ref: '#/components/schemas/Identifier'
+        memberships:
+          type: array
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/DesiredMembership'
+        resource_grants:
+          type: array
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/DesiredResourceGrant'
+    AccessDiff:
+      type: object
+      additionalProperties: false
+      required: [version, network_id, applied, previous_configuration_epoch, configuration_epoch, changed, memberships, resource_grants]
+      properties:
+        version:
+          type: integer
+          enum: [1]
+        network_id:
+          $ref: '#/components/schemas/Identifier'
+        memberships:
+          type: array
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/DesiredMembership'
+        resource_grants:
+          type: array
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/DesiredResourceGrant'
+        previous_configuration_epoch:
+          $ref: '#/components/schemas/Uint64'
+        configuration_epoch:
+          $ref: '#/components/schemas/Uint64'
+        changed:
+          type: boolean
+        applied:
+          type: boolean
     AccessTeamMember:
       type: object
       additionalProperties: false

@@ -271,6 +271,33 @@ describe('shipped live application authorization', () => {
     expect(screen.getByText('TCP · 443')).toBeVisible()
   })
 
+  it('creates a port-scoped service and shows the saved controller record', async () => {
+    vi.stubEnv('MODE', 'live')
+    const service = { service_id: '4'.repeat(32), network_id: networkId, name: 'Web portal', protocol: 'tcp', ports: [{ first: 443, last: 443 }, { first: 8080, last: 8082 }], enabled: true, created_at_unix_seconds: 10, updated_at_unix_seconds: 10 }
+    let created = false
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input)
+      if (path.endsWith('/auth/session')) return response(session(['network.list', 'acl.read', 'acl.manage'], { role: 'operator' }))
+      if (path.includes('/networks?')) return managementResponse({ networks: [{ network_id: networkId, name: 'Home', ipv4_pool: '100.64.0.0/24', configuration_epoch: created ? 2 : 1, created_at_unix_seconds: 10 }] })
+      if (path.includes('/access-subjects')) return managementResponse({ users: [], teams: [], memberships: [], grants: [], resources: [], services: created ? [service] : [], resource_grants: [] })
+      if (path.includes('/acl-rules?')) return managementResponse({ acl_rules: [] })
+      if (path.endsWith(`/networks/${networkId}/services?expected_configuration_epoch=1`) && init?.method === 'POST') {
+        expect(JSON.parse(String(init.body))).toEqual({ name: service.name, protocol: 'tcp', ports: service.ports })
+        created = true
+        return managementResponse(service)
+      }
+      throw new Error(`Unexpected request ${path}`)
+    }))
+    renderPath('/access/catalog')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add resource or service' }))
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'service' } })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Web portal' } })
+    fireEvent.change(screen.getByLabelText('Ports'), { target: { value: '443, 8080-8082' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create service' }))
+    expect(await screen.findByText('TCP 443, 8080-8082')).toBeVisible()
+    expect(screen.getByText('Web portal')).toBeVisible()
+  })
+
   it('previews a policy change without writing it or claiming service reachability', async () => {
     vi.stubEnv('MODE', 'live')
     const node = '4'.repeat(32)

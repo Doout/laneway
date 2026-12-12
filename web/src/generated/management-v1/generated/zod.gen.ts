@@ -420,6 +420,27 @@ export const zCreateAccessResourceGrantRequest = z.object({
     service_id: zIdentifier
 }).strict();
 
+export const zDesiredMembership = z.object({
+    team_id: zIdentifier,
+    user_id: zIdentifier,
+    present: z.boolean()
+}).strict();
+
+export const zDesiredResourceGrant = z.object({
+    subject_kind: zAccessSubjectKind,
+    subject_id: zIdentifier,
+    resource_id: zIdentifier,
+    service_id: zIdentifier,
+    present: z.boolean()
+}).strict();
+
+export const zAccessManifest = z.object({
+    version: z.literal(1),
+    network_id: zIdentifier,
+    memberships: z.array(zDesiredMembership).max(128),
+    resource_grants: z.array(zDesiredResourceGrant).max(128)
+}).strict();
+
 export const zMutableRouteMode = z.enum(['nat', 'routed']);
 
 /**
@@ -798,6 +819,17 @@ export const zAclRule = z.object({
 
 export const zAclRules = z.object({
     acl_rules: z.array(zAclRule)
+}).strict();
+
+export const zAccessDiff = z.object({
+    version: z.literal(1),
+    network_id: zIdentifier,
+    memberships: z.array(zDesiredMembership).max(128),
+    resource_grants: z.array(zDesiredResourceGrant).max(128),
+    previous_configuration_epoch: zUint64,
+    configuration_epoch: zUint64,
+    changed: z.boolean(),
+    applied: z.boolean()
 }).strict();
 
 export const zEndpointRuntimeReport = z.object({
@@ -1749,6 +1781,32 @@ export const zCreateNetworkAclRuleQuery = z.object({
  * ACL rule.
  */
 export const zCreateNetworkAclRuleResponse = zAclRule;
+
+export const zPlanNetworkAccessBody = zAccessManifest;
+
+export const zPlanNetworkAccessPath = z.object({
+    network_id: zIdentifier
+}).strict();
+
+/**
+ * Changes in manifest order and the network configuration epoch.
+ */
+export const zPlanNetworkAccessResponse = zAccessDiff;
+
+export const zApplyNetworkAccessBody = zAccessManifest;
+
+export const zApplyNetworkAccessPath = z.object({
+    network_id: zIdentifier
+}).strict();
+
+export const zApplyNetworkAccessQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991)
+}).strict();
+
+/**
+ * Changes in manifest order and the network configuration epoch.
+ */
+export const zApplyNetworkAccessResponse = zAccessDiff;
 
 export const zGetNetworkAccessInventoryPath = z.object({
     network_id: zIdentifier

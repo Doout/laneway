@@ -262,7 +262,7 @@ export function CreateGrantPage({ subjectKind }: { subjectKind: 'user' | 'team' 
           <option value="">Choose service</option>
           {services.map(item => <option key={item.service_id} value={item.service_id}>{item.name} · {item.protocol.toUpperCase()} {item.ports.map(port => port.first === port.last ? port.first : `${port.first}-${port.last}`).join(', ')}</option>)}
         </select></Field>
-        {(!resources.length || !services.length) && <Callout>Create a resource and a service through the management API first, or choose another access scope.</Callout>}
+        {(!resources.length || !services.length) && <Callout><Link to="/access/catalog">Add a resource and a service</Link> first, or choose another access scope.</Callout>}
       </> : targetKind === 'network' ? <Callout>Network access does not include exit nodes.</Callout> : <Field label={targetKind === 'exit' ? 'Exit node' : 'Node'}><select value={nodeId} onChange={event => setNodeId(event.target.value)}><option value="">Choose node</option>{choices.map(node => <option key={node.node_id} value={node.node_id}>{node.name || node.node_id}</option>)}</select></Field>}
       <ErrorMessage value={error} />
       <div className="button-row"><Button type="submit" variant="primary">Grant access</Button><Button to={back} variant="quiet">Cancel</Button></div>

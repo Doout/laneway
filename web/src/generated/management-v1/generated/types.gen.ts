@@ -22,6 +22,17 @@ export type AclRules = {
     acl_rules: Array<AclRule>;
 };
 
+export type AccessDiff = {
+    version: 1;
+    network_id: Identifier;
+    memberships: Array<DesiredMembership>;
+    resource_grants: Array<DesiredResourceGrant>;
+    previous_configuration_epoch: Uint64;
+    configuration_epoch: Uint64;
+    changed: boolean;
+    applied: boolean;
+};
+
 export type AccessGrant = {
     grant_id: Identifier;
     network_id: Identifier;
@@ -40,6 +51,13 @@ export type AccessInventory = {
     resources: Array<AccessResource>;
     services: Array<AccessService>;
     resource_grants: Array<AccessResourceGrant>;
+};
+
+export type AccessManifest = {
+    version: 1;
+    network_id: Identifier;
+    memberships: Array<DesiredMembership>;
+    resource_grants: Array<DesiredResourceGrant>;
 };
 
 export type AccessResource = {
@@ -511,6 +529,20 @@ export type CreateServicePrincipalRequest = {
     all_networks: boolean;
     network_ids: Array<Identifier>;
     permissions: Array<AutomationPermission>;
+};
+
+export type DesiredMembership = {
+    team_id: Identifier;
+    user_id: Identifier;
+    present: boolean;
+};
+
+export type DesiredResourceGrant = {
+    subject_kind: AccessSubjectKind;
+    subject_id: Identifier;
+    resource_id: Identifier;
+    service_id: Identifier;
+    present: boolean;
 };
 
 export const EndpointPlatform = {
@@ -2304,6 +2336,62 @@ export type CreateNetworkAclRuleResponses = {
 };
 
 export type CreateNetworkAclRuleResponse = CreateNetworkAclRuleResponses[keyof CreateNetworkAclRuleResponses];
+
+export type PlanNetworkAccessData = {
+    body: AccessManifest;
+    path: {
+        network_id: Identifier;
+    };
+    query?: never;
+    url: '/v1/admin/networks/{network_id}/access-plan';
+};
+
+export type PlanNetworkAccessErrors = {
+    /**
+     * Stable JSON error envelope.
+     */
+    default: ErrorEnvelope;
+};
+
+export type PlanNetworkAccessError = PlanNetworkAccessErrors[keyof PlanNetworkAccessErrors];
+
+export type PlanNetworkAccessResponses = {
+    /**
+     * Changes in manifest order and the network configuration epoch.
+     */
+    200: AccessDiff;
+};
+
+export type PlanNetworkAccessResponse = PlanNetworkAccessResponses[keyof PlanNetworkAccessResponses];
+
+export type ApplyNetworkAccessData = {
+    body: AccessManifest;
+    path: {
+        network_id: Identifier;
+    };
+    query: {
+        expected_configuration_epoch: number;
+    };
+    url: '/v1/admin/networks/{network_id}/access-apply';
+};
+
+export type ApplyNetworkAccessErrors = {
+    /**
+     * Stable JSON error envelope.
+     */
+    default: ErrorEnvelope;
+};
+
+export type ApplyNetworkAccessError = ApplyNetworkAccessErrors[keyof ApplyNetworkAccessErrors];
+
+export type ApplyNetworkAccessResponses = {
+    /**
+     * Changes in manifest order and the network configuration epoch.
+     */
+    200: AccessDiff;
+};
+
+export type ApplyNetworkAccessResponse = ApplyNetworkAccessResponses[keyof ApplyNetworkAccessResponses];
 
 export type GetNetworkAccessInventoryData = {
     body?: never;
