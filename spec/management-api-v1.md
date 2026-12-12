@@ -149,11 +149,40 @@ implementation details: clients must not decode, alter, or transfer them
 between scopes. Invalid, empty, repeated, or out-of-scope cursors fail as
 malformed requests rather than silently restarting pagination.
 
-The gateway-specific `If-Match` rules are documented above. Management v1
-otherwise has no entity tags, write preconditions, or idempotency-key header. Two operations have narrower documented replay behavior:
-repeating the same root-token rotation journal step is idempotent, and route
-assignment may return the existing exact active route. These behaviors do not
-create a general retry guarantee for other mutations.
+## Configuration changes and enrollment
+
+For writes that list `expected_configuration_epoch` in OpenAPI, pass the
+network's last observed `configuration_epoch` as that query parameter. The
+controller checks it after authorization in the same transaction as the
+write. HTTP 409 means you need to read the network again and review the
+conflict. Omitting the parameter preserves existing clients' unconditional
+writes. Gateway operations use their own `If-Match` contract.
+
+`POST /users/{user_id}/offboard` requires `expected_configuration_epoch`
+in the JSON body. It requires `acl.manage`, `node.manage` and
+`enrollment.issue` in the user's network. The controller disables the
+user, revokes their enrolled nodes and certificates, releases addresses,
+withdraws routes, cancels pending invitations and removes memberships
+and direct grants. The audit log records each revoked node and a summary
+of the other changes. The controller rejects credential reuse on commit.
+Peers with cached policy can keep forwarding until they receive the change
+or their configuration lease expires. Administrator accounts are separate.
+
+`GET /networks/{network_id}/enrollment-tokens` requires `node.read`.
+It returns metadata in descending token ID order. Pass `next_after` as
+`after` to continue. Each page reflects current state. New invitations may
+appear before the cursor, so refresh from the beginning to see them.
+`POST /enrollment-tokens/{token_id}/revoke` requires `enrollment.issue`.
+It removes a pending token and records the revocation. A consumed token
+requires revoking the enrolled device instead.
+
+`POST /routes/{route_id}/reject` requires `route.manage`. Only a current
+advertisement can be rejected. A rejected advertisement cannot be approved
+or withdrawn. Administrative route assignment still takes effect immediately.
+
+There is no general idempotency key. Retrying a root-token rotation journal
+step is idempotent. Route assignment may return an existing exact active
+route. Check the current state before retrying other mutations.
 
 Enrollment-token expiry must be strictly in the future and no more than 30
 days after the controller's current time. Bootstrap-bundle expiry must be

@@ -1056,6 +1056,25 @@ export const zEnrollmentTokenRequest = z.object({
         : value.session_lifetime_seconds == null || value.session_lifetime_seconds === 0;
 }, 'session lifetime must match enrollment class');
 
+export const zInvitationPage = z.object({
+    next_after: zIdentifier.optional(),
+    tokens: z.array(z.object({
+        token_id: zIdentifier,
+        network_id: zIdentifier,
+        user_id: zIdentifier.optional(),
+        requested_name: z.string().optional(),
+        enrollment_class: zEnrollmentClass,
+        state: z.enum([
+            'pending',
+            'consumed',
+            'expired'
+        ]),
+        created_at_unix_seconds: zUnixSeconds,
+        expires_at_unix_seconds: zUnixSeconds,
+        consumed_at_unix_seconds: zUnixSeconds.optional()
+    }).strict()).max(1000)
+}).strict();
+
 /**
  * Expiry must be in the future and no more than 365 days away.
  */
@@ -1312,6 +1331,11 @@ export const zAuditCursor = z.string().min(1).max(512).regex(/^[A-Za-z0-9_-]+$/)
 export const zCertificateSerial = z.string().regex(/^(?!00)[0-9a-f]{2}(?:[0-9a-f]{2}){0,31}$/);
 
 /**
+ * Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+ */
+export const zExpectedConfigurationEpoch = z.int().gte(1).lte(9007199254740991);
+
+/**
  * Maximum number of records in the response. Omission or an empty value uses 100.
  */
 export const zLimit = z.int().gte(1).lte(1000).default(100);
@@ -1541,6 +1565,29 @@ export const zPageGlobalAuditEventsQuery = z.object({
  */
 export const zPageGlobalAuditEventsResponse = zAuditEventPage;
 
+export const zListEnrollmentTokensPath = z.object({
+    network_id: zIdentifier
+}).strict();
+
+export const zListEnrollmentTokensQuery = z.object({
+    limit: z.int().gte(1).lte(1000).optional().default(100),
+    after: zIdentifier.optional()
+}).strict();
+
+/**
+ * Enrollment metadata without token values or hashes.
+ */
+export const zListEnrollmentTokensResponse = zInvitationPage;
+
+export const zRevokeEnrollmentTokenPath = z.object({
+    token_id: zIdentifier
+}).strict();
+
+/**
+ * Updated network configuration epoch.
+ */
+export const zRevokeEnrollmentTokenResponse = zEpoch;
+
 export const zIssueEnrollmentTokenBody = zEnrollmentTokenRequest;
 
 /**
@@ -1666,6 +1713,10 @@ export const zRegisterNetworkRelayPath = z.object({
     network_id: zIdentifier
 }).strict();
 
+export const zRegisterNetworkRelayQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * Relay resource.
  */
@@ -1690,6 +1741,10 @@ export const zCreateNetworkAclRulePath = z.object({
     network_id: zIdentifier
 }).strict();
 
+export const zCreateNetworkAclRuleQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * ACL rule.
  */
@@ -1710,6 +1765,10 @@ export const zCreateNetworkAccessUserPath = z.object({
     network_id: zIdentifier
 }).strict();
 
+export const zCreateNetworkAccessUserQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * Network-scoped person identity.
  */
@@ -1721,15 +1780,36 @@ export const zUpdateAccessUserPath = z.object({
     user_id: zIdentifier
 }).strict();
 
+export const zUpdateAccessUserQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * Network-scoped person identity.
  */
 export const zUpdateAccessUserResponse = zAccessUser;
 
+export const zOffboardAccessUserBody = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991)
+}).strict();
+
+export const zOffboardAccessUserPath = z.object({
+    user_id: zIdentifier
+}).strict();
+
+/**
+ * Updated network configuration epoch.
+ */
+export const zOffboardAccessUserResponse = zEpoch;
+
 export const zCreateNetworkAccessTeamBody = zCreateAccessSubjectRequest;
 
 export const zCreateNetworkAccessTeamPath = z.object({
     network_id: zIdentifier
+}).strict();
+
+export const zCreateNetworkAccessTeamQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
 }).strict();
 
 /**
@@ -1763,6 +1843,10 @@ export const zCreateNetworkAccessGrantPath = z.object({
     network_id: zIdentifier
 }).strict();
 
+export const zCreateNetworkAccessGrantQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * Direct User or Team access grant.
  */
@@ -1770,6 +1854,10 @@ export const zCreateNetworkAccessGrantResponse = zAccessGrant;
 
 export const zDeleteAccessGrantPath = z.object({
     grant_id: zIdentifier
+}).strict();
+
+export const zDeleteAccessGrantQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
 }).strict();
 
 /**
@@ -1783,6 +1871,10 @@ export const zCreateNetworkAccessResourcePath = z.object({
     network_id: zIdentifier
 }).strict();
 
+export const zCreateNetworkAccessResourceQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * Stable named Node or routed-prefix access target.
  */
@@ -1792,6 +1884,10 @@ export const zUpdateAccessResourceBody = zUpdateAccessSelectorRequest;
 
 export const zUpdateAccessResourcePath = z.object({
     resource_id: zIdentifier
+}).strict();
+
+export const zUpdateAccessResourceQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
 }).strict();
 
 /**
@@ -1805,6 +1901,10 @@ export const zCreateNetworkAccessServicePath = z.object({
     network_id: zIdentifier
 }).strict();
 
+export const zCreateNetworkAccessServiceQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * Stable named protocol and destination-port selector.
  */
@@ -1814,6 +1914,10 @@ export const zUpdateAccessServiceBody = zUpdateAccessSelectorRequest;
 
 export const zUpdateAccessServicePath = z.object({
     service_id: zIdentifier
+}).strict();
+
+export const zUpdateAccessServiceQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
 }).strict();
 
 /**
@@ -1827,6 +1931,10 @@ export const zCreateNetworkResourceAccessGrantPath = z.object({
     network_id: zIdentifier
 }).strict();
 
+export const zCreateNetworkResourceAccessGrantQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * User or Team grant for one named Resource and Service.
  */
@@ -1834,6 +1942,10 @@ export const zCreateNetworkResourceAccessGrantResponse = zAccessResourceGrant;
 
 export const zDeleteAccessResourceGrantPath = z.object({
     grant_id: zIdentifier
+}).strict();
+
+export const zDeleteAccessResourceGrantQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
 }).strict();
 
 /**
@@ -1901,12 +2013,20 @@ export const zRevokeNetworkCertificatePath = z.object({
     serial: z.string().regex(/^(?!00)[0-9a-f]{2}(?:[0-9a-f]{2}){0,31}$/)
 }).strict();
 
+export const zRevokeNetworkCertificateQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * Updated network configuration epoch.
  */
 export const zRevokeNetworkCertificateResponse = zEpoch;
 
 export const zAssignRouteBody = zAssignRouteRequest;
+
+export const zAssignRouteQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
 
 /**
  * Route resource.
@@ -1917,13 +2037,34 @@ export const zApproveRoutePath = z.object({
     route_id: zIdentifier
 }).strict();
 
+export const zApproveRouteQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * Updated network configuration epoch.
  */
 export const zApproveRouteResponse = zEpoch;
 
+export const zRejectRoutePath = z.object({
+    route_id: zIdentifier
+}).strict();
+
+export const zRejectRouteQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
+/**
+ * Updated network configuration epoch.
+ */
+export const zRejectRouteResponse = zEpoch;
+
 export const zWithdrawRoutePath = z.object({
     route_id: zIdentifier
+}).strict();
+
+export const zWithdrawRouteQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
 }).strict();
 
 /**
@@ -1933,6 +2074,10 @@ export const zWithdrawRouteResponse = zEpoch;
 
 export const zDeleteAclRulePath = z.object({
     rule_id: zIdentifier
+}).strict();
+
+export const zDeleteAclRuleQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
 }).strict();
 
 /**
@@ -1946,6 +2091,10 @@ export const zUpdateAclRulePath = z.object({
     rule_id: zIdentifier
 }).strict();
 
+export const zUpdateAclRuleQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * ACL rule.
  */
@@ -1955,6 +2104,10 @@ export const zRevokeNodeBody = zRevocationRequest;
 
 export const zRevokeNodePath = z.object({
     node_id: zIdentifier
+}).strict();
+
+export const zRevokeNodeQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
 }).strict();
 
 /**
@@ -1968,6 +2121,10 @@ export const zSetNodeCapabilitiesPath = z.object({
     node_id: zIdentifier
 }).strict();
 
+export const zSetNodeCapabilitiesQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
+}).strict();
+
 /**
  * Updated network configuration epoch.
  */
@@ -1975,6 +2132,10 @@ export const zSetNodeCapabilitiesResponse = zEpoch;
 
 export const zDisableRelayPath = z.object({
     relay_id: zIdentifier
+}).strict();
+
+export const zDisableRelayQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
 }).strict();
 
 /**
@@ -1986,6 +2147,10 @@ export const zUpdateRelayBody = zUpdateRelayRequest;
 
 export const zUpdateRelayPath = z.object({
     relay_id: zIdentifier
+}).strict();
+
+export const zUpdateRelayQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991).optional()
 }).strict();
 
 /**

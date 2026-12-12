@@ -58,7 +58,7 @@ export function RoutesPage() {
 
 export function RouteDetailPage() {
   const { routeId } = useParams()
-  const { inventory, hasPermission, request, refresh } = useControlPlane()
+  const { inventory, hasPermission, changeConfiguration, refresh } = useControlPlane()
   const route = inventory?.routes.find((candidate) => candidate.route_id === routeId)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -66,12 +66,14 @@ export function RouteDetailPage() {
   const activeRoute = route
   const state = routeState(route)
   const canManage = hasPermission('route.manage', route.network_id) && state.actionable
+  const rejecting = route.state === 'advertised'
+  const actionLabel = rejecting ? 'Reject advertisement' : 'Remove path'
   async function withdraw() {
-    if (pending) return
+    if (pending || !window.confirm(`${actionLabel} for ${activeRoute.prefix}?`)) return
     setPending(true)
     setError('')
     try {
-      await request(`/v1/admin/routes/${activeRoute.route_id}/withdraw`, { method: 'POST' })
+      await changeConfiguration(`/v1/admin/routes/${activeRoute.route_id}/${rejecting ? 'reject' : 'withdraw'}`, { method: 'POST' })
       await refresh()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Withdrawal failed.')
@@ -97,9 +99,9 @@ export function RouteDetailPage() {
           ]} />
         </section>
         {canManage ? <section aria-labelledby="remove-path">
-          <h2 className="traffic-section-heading" id="remove-path">Remove path</h2>
+          <h2 className="traffic-section-heading" id="remove-path">{actionLabel}</h2>
           <ErrorMessage value={error} />
-          <Button variant="danger" disabled={pending} onClick={() => void withdraw()}>{pending ? 'Removing…' : 'Remove path'}</Button>
+          <Button variant="danger" disabled={pending} onClick={() => void withdraw()}>{pending ? 'Saving…' : actionLabel}</Button>
         </section> : null}
       </div>
       <aside className="traffic-inspector">
@@ -113,7 +115,7 @@ export function RouteDetailPage() {
 }
 
 export function CreateRoutePage() {
-  const { inventory, request, refresh } = useControlPlane()
+  const { inventory, changeConfiguration, refresh } = useControlPlane()
   const navigate = useNavigate()
   const eligibleNodes = (inventory?.nodes ?? []).filter((node) => node.revoked_at_unix_seconds === undefined && node.enrollment_class === 'durable')
   const [purpose, setPurpose] = useState<'private' | 'exit'>('private')
@@ -133,7 +135,7 @@ export function CreateRoutePage() {
     setPending(true)
     setError('')
     try {
-      const assigned = await request<ControllerRoute>('/v1/admin/routes/assign', {
+      const assigned = await changeConfiguration<ControllerRoute>('/v1/admin/routes/assign', {
         method: 'POST',
         body: { network_id: inventory.network.network_id, node_id: nodeId, prefix: destination, mode, metric: Number(metric) },
       })
@@ -183,7 +185,7 @@ export function CreateRoutePage() {
 
 export function ApproveRoutePage() {
   const { routeId } = useParams()
-  const { inventory, request, refresh } = useControlPlane()
+  const { inventory, changeConfiguration, refresh } = useControlPlane()
   const navigate = useNavigate()
   const route = inventory?.routes.find((candidate) => candidate.route_id === routeId)
   const [confirmation, setConfirmation] = useState('')
@@ -197,7 +199,7 @@ export function ApproveRoutePage() {
     setPending(true)
     setError('')
     try {
-      await request(`/v1/admin/routes/${activeRoute.route_id}/approve`, { method: 'POST' })
+      await changeConfiguration(`/v1/admin/routes/${activeRoute.route_id}/approve`, { method: 'POST' })
       await refresh()
       navigate(`/routes/${activeRoute.route_id}`)
     } catch (cause) {

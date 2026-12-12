@@ -293,7 +293,7 @@ export function TokenPage({ user = false, userId }: { user?: boolean; userId?: s
 
 export function NodeCapabilitiesPage() {
   const { nodeId } = useParams()
-  const { inventory, request, refresh } = useControlPlane()
+  const { inventory, changeConfiguration, refresh } = useControlPlane()
   const navigate = useNavigate()
   const node = inventory?.nodes.find((candidate) => candidate.node_id === nodeId)
   const [mask, setMask] = useState(node?.enabled_capabilities ?? 0)
@@ -303,7 +303,7 @@ export function NodeCapabilitiesPage() {
   if (nodeState(node).inactive) return <PageHeader title={nodeState(node).label} action={<Button to={`/nodes/${node.node_id}`}>View node</Button>} />
   const activeNode = node
   async function save() {
-    try { await request(`/v1/admin/nodes/${activeNode.node_id}/capabilities`, { method: 'PUT', body: { enabled_capabilities: mask } }); await refresh(); navigate(`/nodes/${activeNode.node_id}`) } catch (cause) { setError(cause instanceof Error ? cause.message : 'Update failed.') }
+    try { await changeConfiguration(`/v1/admin/nodes/${activeNode.node_id}/capabilities`, { method: 'PUT', body: { enabled_capabilities: mask } }); await refresh(); navigate(`/nodes/${activeNode.node_id}`) } catch (cause) { setError(cause instanceof Error ? cause.message : 'Update failed.') }
   }
   function setCapability(bit: number, enabled: boolean) { setMask((current) => enabled ? current | bit : current & ~bit) }
   return <div className="node-editor-workspace"><PageHeader title="Routing capabilities" description={`${node.name || node.node_id} in ${inventory?.network?.name ?? 'the selected network'}`} /><ActionPanel><div className="capability-options"><label className="capability-option"><input type="checkbox" checked={Boolean(mask & subnetRouterCapability)} onChange={(event) => setCapability(subnetRouterCapability, event.target.checked)} /><span><strong>Publish subnet routes</strong><small>This node can advertise private destinations in its network.</small></span></label><label className="capability-option"><input type="checkbox" checked={Boolean(mask & exitNodeCapability)} onChange={(event) => setCapability(exitNodeCapability, event.target.checked)} /><span><strong>Eligible for network exit</strong><small>Assign and approve a default route before using this node as an exit.</small></span></label></div><Callout tone="warning">Move the node into this network before enabling routing.</Callout><ErrorMessage value={error} /><div className="button-row"><Button variant="primary" onClick={() => void save()}>Save capabilities</Button><Button to={`/nodes/${node.node_id}`} variant="quiet">Cancel</Button></div></ActionPanel></div>
@@ -311,7 +311,7 @@ export function NodeCapabilitiesPage() {
 
 export function NodeRevokePage() {
   const { nodeId } = useParams()
-  const { inventory, request, refresh } = useControlPlane()
+  const { inventory, changeConfiguration, refresh } = useControlPlane()
   const navigate = useNavigate()
   const node = inventory?.nodes.find((candidate) => candidate.node_id === nodeId)
   const [confirmation, setConfirmation] = useState('')
@@ -320,7 +320,7 @@ export function NodeRevokePage() {
   if (nodeState(node).inactive) return <PageHeader title={nodeState(node).label} action={<Button to={`/nodes/${node.node_id}`}>View node</Button>} />
   const activeNode = node
   async function revoke() {
-    try { await request(`/v1/admin/nodes/${activeNode.node_id}/revoke`, { method: 'POST', body: { reason: 'Revoked by administrator' } }); await refresh(); navigate(`/nodes/${activeNode.node_id}`) } catch (cause) { setError(cause instanceof Error ? cause.message : 'Revocation failed.') }
+    try { await changeConfiguration(`/v1/admin/nodes/${activeNode.node_id}/revoke`, { method: 'POST', body: { reason: 'Revoked by administrator' } }); await refresh(); navigate(`/nodes/${activeNode.node_id}`) } catch (cause) { setError(cause instanceof Error ? cause.message : 'Revocation failed.') }
   }
   return <div className="node-editor-workspace"><PageHeader title={`Revoke ${node.name || node.node_id}`} /><ActionPanel><Callout tone="danger">This action is permanent.</Callout><Field label={`Type ${node.name || node.node_id} to confirm`}><input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></Field><ErrorMessage value={error} /><div className="button-row"><Button variant="danger" disabled={confirmation !== (node.name || node.node_id)} onClick={() => void revoke()}>Revoke node</Button><Button variant="quiet" to={`/nodes/${node.node_id}`}>Cancel</Button></div></ActionPanel></div>
 }

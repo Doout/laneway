@@ -68,6 +68,36 @@ struct Heartbeat: Decodable {
   let path: String
   let routes: Int?
   let until: Int?
+  var network: String?
+  var device: String?
+  var version: String?
+  var addresses: [String]?
+  var prefixes: [String]?
+  var configurationExpiry: Int?
+  var certificateExpiry: Int?
+  var sessionExpiry: Int?
+  var renewalDue: Bool?
+
+  var transport: String {
+    switch path {
+    case "direct": return "Direct"
+    case "relay-quic": return "Relay (QUIC)"
+    case "tcp-fallback": return "Relay (TCP fallback)"
+    default: return "Unavailable"
+    }
+  }
+
+  var supportSummary: String {
+    let release = version.flatMap { $0.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) == nil ? nil : $0 }
+    let renewal = renewalDue.map { $0 ? "Due" : "Not due" } ?? "Unknown"
+    return """
+      Laneway for Mac
+      Version \(release ?? "Unavailable")
+      Path \(transport)
+      Selected routes \(routes.map(String.init) ?? "Unknown")
+      Certificate renewal \(renewal)
+      """
+  }
 
   func valid(at date: Date) -> Bool {
     ["direct", "relay-quic", "tcp-fallback"].contains(path)

@@ -18,6 +18,65 @@ separate, opt-in tenant deployment.
 Keep service keys private and keep the offline root CA key and recovery identity
 off the control-plane host. Laneway does not manage the host firewall.
 
+## Check a connection
+
+In **Overview**, open **Set up a private connection**. The console reads the
+current network each time you return. **Endpoint reports** shows the latest
+authenticated device reports. An expired report leaves the path and route
+health unknown. Acknowledging an alert records that someone saw it.
+
+In **Access**, choose **Check a private connection**. Select the device and
+enter the destination IP, protocol and port. Review the matching rule and
+the route findings. If all rules fit in the current view and the console
+understands every selector, you can preview enabling or disabling one rule.
+The preview keeps the user's managed access in place. It sends no traffic
+and saves no changes. Open the service from the device to test connectivity.
+
+## Remove access
+
+- To cancel an unused invitation, open **People** and expand **Enrollment invitations**.
+- For one lost device, revoke that device under **Networks**.
+- For a temporary suspension, open the person's **User details** and disable
+  the account. Memberships, invitations and devices remain on file.
+- For a departure, choose **Remove all access** in **User details**. Check
+  the name and network before confirming. Re-enabling the account later
+  will not restore revoked devices, memberships, grants or cancelled invitations.
+
+See the [management API](../spec/management-api-v1.md#configuration-changes-and-enrollment)
+for permissions and the effect of cached policy on revocation timing.
+
+## Export the audit log
+
+The console exports the filtered page you are viewing. To export all pages
+for one network, give a service principal `audit.read` for that network.
+Use the controller's trusted CA and identity pins. Store the access token in
+a private file.
+
+```sh
+laneway controller audit-export \
+  --controller "$CONTROLLER_URL" --ca "$CA_FILE" \
+  --controller-network-id "$CONTROLLER_NETWORK_ID" \
+  --controller-service-id "$CONTROLLER_SERVICE_ID" \
+  --admin-token-file "$TOKEN_FILE" --network-id "$NETWORK_ID" \
+  --out audit.ndjson
+```
+
+For a controller-wide export, replace `--network-id "$NETWORK_ID"` with
+`--global` and use `audit.read_global`. You can filter by exact `--actor-id`
+and `--action`. The time range includes `--since` and excludes `--before`.
+Both take Unix seconds. For a reproducible cutoff, choose a past `--before`
+value. Pages are separate reads, so events recorded during a run may need
+a subsequent export. Deduplicate by event ID.
+
+Each line is a JSON object with `version` set to 1 and `event` in the
+[AuditEvent schema](../api/openapi/components.yaml). The command creates
+a new file only after it reads the entire stream. It refuses to overwrite
+an existing file. If a page exceeds the response limit, reduce `--limit`,
+which controls events per request. The command prints the version, event
+count and SHA-256 digest of the exact file bytes. Store that receipt separately
+in a trusted location. A checksum alone cannot authenticate the controller
+or detect changes someone made before the export.
+
 ## Routine control-plane work
 
 ```sh

@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode, type FormEvent } from 'react'
+import { useState, type ReactNode, type FormEvent } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ChevronRight, KeyRound, MonitorDot, Plus, UserRound, Users } from 'lucide-react'
 import { Button, Callout, Field, FormStack, PageHeader, ResourceLink, SearchField, Section, Status, Toolbar } from '../../components/ui'
 import { useControlPlane, type ControllerAccessGrant, type ControllerAccessTeam, type ControllerAccessUser } from '../../lib/control-plane'
 import { ErrorMessage, Missing, SummaryStrip, VisibilityToolbar, nodeState, routeState, time, type RecordVisibility } from './shared'
+import { Invitations } from './Invitations'
 import './people.css'
 
 function countLabel(count: number, noun: string) {
@@ -50,27 +51,45 @@ export function UsersPage() {
       <span>{countLabel((inventory?.accessMemberships ?? []).filter(member => member.user_id === user.user_id).length, 'team')}</span>
       <Status tone={user.enabled ? 'positive' : 'muted'}>{user.enabled ? 'Enabled' : 'Disabled'}</Status>
     </DirectoryRow>)}</ul> : <p className="inline-empty">No users match this view.</p>}
-    <details className="people-disclosure"><summary>Directory totals</summary><SummaryStrip label="People summary" items={[{ label: 'Enabled users', value: records.filter(user => user.enabled).length, detail: `${records.length} total` }, { label: 'Teams', value: inventory?.accessTeams.length ?? 0 }, { label: 'Assigned nodes', value: canReadNodes ? (inventory?.nodes ?? []).filter(node => node.user_id && !nodeState(node).inactive).length : '—', detail: canReadNodes ? undefined : 'Not authorized' }, { label: 'Access grants', value: inventory?.accessGrants.length ?? 0 }]} /></details>
+    {canReadNodes && networkId && <Invitations key={networkId} network={networkId} />}
+    <details className="people-disclosure"><summary>Directory totals</summary><SummaryStrip label="People summary" items={[{ label: 'Enabled users', value: records.filter(user => user.enabled).length, detail: `${records.length} total` }, { label: 'Teams', value: inventory?.accessTeams.length ?? 0 }, { label: 'Assigned nodes', value: canReadNodes ? (inventory?.nodes ?? []).filter(node => node.user_id && !nodeState(node).inactive).length : '—', detail: canReadNodes ? undefined : 'Not authorized' }, { label: 'Access grants', value: (inventory?.accessGrants.length ?? 0) + (inventory?.resourceGrants.length ?? 0) }]} /></details>
   </div>
 }
 
 export function UserDetailPage() {
   const { userId } = useParams()
-  const { inventory, hasPermission, request, refresh } = useControlPlane()
+  const { inventory, hasPermission, changeConfiguration, refresh } = useControlPlane()
   const user = inventory?.accessUsers.find((candidate) => candidate.user_id === userId)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   if (!user) return <Missing title="User not found" back="/users" />
   const activeUser = user
   const nodes = (inventory?.nodes ?? []).filter((node) => node.user_id === user.user_id && !nodeState(node).inactive)
   const teamIds = new Set((inventory?.accessMemberships ?? []).filter((member) => member.user_id === user.user_id).map((member) => member.team_id))
   const teams = (inventory?.accessTeams ?? []).filter((team) => teamIds.has(team.team_id))
-  const grants = (inventory?.accessGrants ?? []).filter((grant) => grant.subject_kind === 'user' && grant.subject_id === user.user_id)
+  const grants = [...(inventory?.accessGrants ?? []), ...(inventory?.resourceGrants ?? [])].filter((grant) => grant.subject_kind === 'user' && grant.subject_id === user.user_id)
   const canManage = hasPermission('acl.manage', user.network_id)
-  async function toggleUser() {
-    try { await request(`/v1/admin/users/${activeUser.user_id}`, { method: 'PATCH', body: { enabled: !activeUser.enabled } }); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'User update failed.') }
+  const epoch = inventory?.network?.configuration_epoch
+  const canOffboard = canManage && hasPermission('node.manage', user.network_id) && hasPermission('enrollment.issue', user.network_id)
+  async function offboard() {
+    if (!canOffboard || !epoch || !Number.isSafeInteger(epoch) || busy) return
+    if (!window.confirm(`Remove all access for ${activeUser.name}? This disables their account, revokes every device and pending invitation, and removes team memberships and grants. Re-enabling the account cannot undo this.`)) return
+    setBusy(true)
+    setError('')
+    try {
+      await changeConfiguration(`/v1/admin/users/${activeUser.user_id}/offboard`, { method: 'POST', body: { expected_configuration_epoch: epoch } })
+      await refresh()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not remove access. Refresh and check the account before retrying.')
+    } finally {
+      setBusy(false)
+    }
   }
-  async function removeGrant(grantId: string) {
-    try { await request(`/v1/admin/access-grants/${grantId}`, { method: 'DELETE' }); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Grant removal failed.') }
+  async function toggleUser() {
+    try { await changeConfiguration(`/v1/admin/users/${activeUser.user_id}`, { method: 'PATCH', body: { enabled: !activeUser.enabled } }); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'User update failed.') }
+  }
+  async function removeGrant(grantId: string, named: boolean) {
+    try { await changeConfiguration(`/v1/admin/${named ? 'resource-access-grants' : 'access-grants'}/${grantId}`, { method: 'DELETE' }); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Grant removal failed.') }
   }
   return <div className="people-record">
     <PeopleBack to="/users">All users</PeopleBack>
@@ -84,22 +103,33 @@ export function UserDetailPage() {
     </div>
     <details className="people-disclosure"><summary>User details</summary>
       <dl className="people-properties"><div><dt>User ID</dt><dd><code>{user.user_id}</code></dd></div><div><dt>Network ID</dt><dd><code>{user.network_id}</code></dd></div><div><dt>Created</dt><dd>{time(user.created_at_unix_seconds)}</dd></div></dl>
-      {canManage && <Button variant={user.enabled ? 'danger' : 'primary'} onClick={() => void toggleUser()}>{user.enabled ? 'Disable user' : 'Enable user'}</Button>}
+      {canManage && <p>Disabling a user keeps their devices, invitations and grants for later.</p>}
+      {canOffboard && <Button variant="danger" disabled={busy || !Number.isSafeInteger(epoch)} onClick={() => void offboard()}>Remove all access</Button>}
+      {canManage && <Button disabled={busy} variant={user.enabled ? 'danger' : 'primary'} onClick={() => void toggleUser()}>{user.enabled ? 'Disable user' : 'Enable user'}</Button>}
     </details>
   </div>
 }
 
-function AccessGrantRow({ grant, inventory, remove }: { grant: ControllerAccessGrant; inventory: ReturnType<typeof useControlPlane>['inventory']; remove?: (id: string) => Promise<void> }) {
+type NamedGrant = NonNullable<ReturnType<typeof useControlPlane>['inventory']>['resourceGrants'][number]
+
+function AccessGrantRow({ grant, inventory, remove }: { grant: ControllerAccessGrant | NamedGrant; inventory: ReturnType<typeof useControlPlane>['inventory']; remove?: (id: string, named: boolean) => Promise<void> }) {
+  if ('resource_id' in grant) {
+    const resource = inventory?.resources.find(item => item.resource_id === grant.resource_id)
+    const service = inventory?.services.find(item => item.service_id === grant.service_id)
+    return <div className="access-grant-row"><span><strong>{resource?.name ?? grant.resource_id}</strong><small>
+      {service?.name ?? grant.service_id} · {resource && service ? (resource.enabled && service.enabled ? 'Configured' : 'Disabled') : 'Unavailable'}
+    </small></span>{remove && <Button variant="danger" onClick={() => void remove(grant.grant_id, true)}>Remove</Button>}</div>
+  }
   const node = grant.node_id ? inventory?.nodes.find((candidate) => candidate.node_id === grant.node_id) : undefined
   const title = grant.target_kind === 'network' ? `Network: ${inventory?.network?.name ?? grant.network_id}` : grant.target_kind === 'exit' ? `Exit: ${node?.name ?? grant.node_id}` : `Node: ${node?.name ?? grant.node_id}`
-  return <div className="access-grant-row"><span><strong>{title}</strong><small>{grant.target_kind === 'network' ? 'Exit access is not included' : grant.target_kind === 'exit' ? 'Default route only' : 'This node only'}</small></span>{remove ? <Button variant="danger" onClick={() => void remove(grant.grant_id)}>Remove</Button> : null}</div>
+  return <div className="access-grant-row"><span><strong>{title}</strong><small>{grant.target_kind === 'network' ? 'Exit access is not included' : grant.target_kind === 'exit' ? 'Default route only' : 'This node only'}</small></span>{remove ? <Button variant="danger" onClick={() => void remove(grant.grant_id, false)}>Remove</Button> : null}</div>
 }
 
 export function CreateUserPage() { return <CreateAccessSubject kind="user" /> }
 export function CreateTeamPage() { return <CreateAccessSubject kind="team" /> }
 
 function CreateAccessSubject({ kind }: { kind: 'user' | 'team' }) {
-  const { inventory, request, refresh } = useControlPlane()
+  const { inventory, changeConfiguration, refresh } = useControlPlane()
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const [error, setError] = useState('')
@@ -107,7 +137,7 @@ function CreateAccessSubject({ kind }: { kind: 'user' | 'team' }) {
     event.preventDefault()
     if (!inventory?.network) return
     try {
-      const created = await request<ControllerAccessUser | ControllerAccessTeam>(`/v1/admin/networks/${inventory.network.network_id}/${kind === 'user' ? 'users' : 'teams'}`, { method: 'POST', body: { name: name.trim() } })
+      const created = await changeConfiguration<ControllerAccessUser | ControllerAccessTeam>(`/v1/admin/networks/${inventory.network.network_id}/${kind === 'user' ? 'users' : 'teams'}`, { method: 'POST', body: { name: name.trim() } })
       await refresh()
       navigate(kind === 'user' ? `/users/${(created as ControllerAccessUser).user_id}` : `/teams/${(created as ControllerAccessTeam).team_id}`)
     } catch (cause) { setError(cause instanceof Error ? cause.message : `${kind === 'user' ? 'User' : 'Team'} creation failed.`) }
@@ -139,15 +169,15 @@ export function TeamsPage() {
     </Toolbar>
     {visibleRecords.length ? <ul className="people-entries" aria-label="Teams">{visibleRecords.map(team => <DirectoryRow team key={team.team_id} to={`/teams/${team.team_id}`} name={team.name} id={team.team_id}>
       <span>{countLabel((inventory?.accessMemberships ?? []).filter(member => member.team_id === team.team_id).length, 'member')}</span>
-      <span>{countLabel((inventory?.accessGrants ?? []).filter(grant => grant.subject_kind === 'team' && grant.subject_id === team.team_id).length, 'grant')}</span>
+      <span>{countLabel([...(inventory?.accessGrants ?? []), ...(inventory?.resourceGrants ?? [])].filter(grant => grant.subject_kind === 'team' && grant.subject_id === team.team_id).length, 'grant')}</span>
     </DirectoryRow>)}</ul> : <p className="inline-empty">No teams match this search.</p>}
-    <details className="people-disclosure"><summary>Directory totals</summary><SummaryStrip label="People summary" items={[{ label: 'Users', value: inventory?.accessUsers.filter(user => user.enabled).length ?? 0, detail: `${inventory?.accessUsers.length ?? 0} total` }, { label: 'Teams', value: records.length }, { label: 'Memberships', value: inventory?.accessMemberships.length ?? 0 }, { label: 'Team grants', value: inventory?.accessGrants.filter(grant => grant.subject_kind === 'team').length ?? 0 }]} /></details>
+    <details className="people-disclosure"><summary>Directory totals</summary><SummaryStrip label="People summary" items={[{ label: 'Users', value: inventory?.accessUsers.filter(user => user.enabled).length ?? 0, detail: `${inventory?.accessUsers.length ?? 0} total` }, { label: 'Teams', value: records.length }, { label: 'Memberships', value: inventory?.accessMemberships.length ?? 0 }, { label: 'Team grants', value: [...(inventory?.accessGrants ?? []), ...(inventory?.resourceGrants ?? [])].filter(grant => grant.subject_kind === 'team').length }]} /></details>
   </div>
 }
 
 export function TeamDetailPage() {
   const { teamId } = useParams()
-  const { inventory, hasPermission, request, refresh } = useControlPlane()
+  const { inventory, hasPermission, changeConfiguration, refresh } = useControlPlane()
   const team = inventory?.accessTeams.find((candidate) => candidate.team_id === teamId)
   const [selectedUser, setSelectedUser] = useState('')
   const [error, setError] = useState('')
@@ -157,13 +187,13 @@ export function TeamDetailPage() {
   const memberIds = new Set(memberships.map((member) => member.user_id))
   const members = (inventory?.accessUsers ?? []).filter((user) => memberIds.has(user.user_id))
   const available = (inventory?.accessUsers ?? []).filter((user) => user.enabled && !memberIds.has(user.user_id))
-  const grants = (inventory?.accessGrants ?? []).filter((grant) => grant.subject_kind === 'team' && grant.subject_id === team.team_id)
+  const grants = [...(inventory?.accessGrants ?? []), ...(inventory?.resourceGrants ?? [])].filter((grant) => grant.subject_kind === 'team' && grant.subject_id === team.team_id)
   const canManage = hasPermission('acl.manage', team.network_id)
   async function changeMember(userId: string, present: boolean) {
-    try { await request(`/v1/admin/teams/${activeTeam.team_id}/members/${userId}`, { method: present ? 'PUT' : 'DELETE' }); setSelectedUser(''); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Team membership update failed.') }
+    try { await changeConfiguration(`/v1/admin/teams/${activeTeam.team_id}/members/${userId}`, { method: present ? 'PUT' : 'DELETE' }); setSelectedUser(''); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Team membership update failed.') }
   }
-  async function removeGrant(grantId: string) {
-    try { await request(`/v1/admin/access-grants/${grantId}`, { method: 'DELETE' }); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Grant removal failed.') }
+  async function removeGrant(grantId: string, named: boolean) {
+    try { await changeConfiguration(`/v1/admin/${named ? 'resource-access-grants' : 'access-grants'}/${grantId}`, { method: 'DELETE' }); await refresh() } catch (cause) { setError(cause instanceof Error ? cause.message : 'Grant removal failed.') }
   }
   return <div className="people-record">
     <PeopleBack to="/teams">All teams</PeopleBack>
@@ -183,19 +213,37 @@ export function TeamDetailPage() {
 export function CreateGrantPage({ subjectKind }: { subjectKind: 'user' | 'team' }) {
   const { userId, teamId } = useParams()
   const subjectId = subjectKind === 'user' ? userId : teamId
-  const { inventory, request, refresh } = useControlPlane()
+  const { inventory, changeConfiguration, refresh } = useControlPlane()
   const navigate = useNavigate()
-  const [targetKind, setTargetKind] = useState<'network' | 'node' | 'exit'>('network')
+  const [targetKind, setTargetKind] = useState<'network' | 'node' | 'exit' | 'resource'>('resource')
+  const [resourceId, setResourceId] = useState('')
+  const [serviceId, setServiceId] = useState('')
   const [nodeId, setNodeId] = useState('')
   const [error, setError] = useState('')
   const activeNodes = (inventory?.nodes ?? []).filter((node) => !nodeState(node).inactive)
   const exitIds = new Set((inventory?.routes ?? []).filter((route) => route.kind === 'exit' && route.state === 'approved' && routeState(route).actionable).map((route) => route.node_id))
   const choices = targetKind === 'exit' ? activeNodes.filter((node) => exitIds.has(node.node_id)) : activeNodes
-  useEffect(() => { if (targetKind === 'network') setNodeId(''); else if (!choices.some((node) => node.node_id === nodeId)) setNodeId(choices[0]?.node_id ?? '') }, [choices, nodeId, targetKind])
+  const resources = inventory?.resources.filter(item => item.enabled) ?? []
+  const services = inventory?.services.filter(item => item.enabled) ?? []
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!inventory?.network || !subjectId || (targetKind !== 'network' && !nodeId)) return setError('Choose a valid access target.')
-    try { await request(`/v1/admin/networks/${inventory.network.network_id}/access-grants`, { method: 'POST', body: { subject_kind: subjectKind, subject_id: subjectId, target_kind: targetKind, ...(targetKind === 'network' ? {} : { node_id: nodeId }) } }); await refresh(); navigate(subjectKind === 'user' ? `/users/${subjectId}` : `/teams/${subjectId}`) } catch (cause) { setError(cause instanceof Error ? cause.message : 'Access grant failed.') }
+    if (!inventory?.network || !subjectId || !subject) return setError('Choose a user or team in this network.')
+    const named = targetKind === 'resource'
+    if (named && (!resources.some(item => item.resource_id === resourceId) || !services.some(item => item.service_id === serviceId))) {
+      return setError('Choose an enabled resource and service.')
+    }
+    if (!named && targetKind !== 'network' && !choices.some(node => node.node_id === nodeId)) return setError('Choose a valid node.')
+    const target = named ? { resource_id: resourceId, service_id: serviceId } : { target_kind: targetKind, ...(targetKind === 'network' ? {} : { node_id: nodeId }) }
+    const path = named ? 'resource-access-grants' : 'access-grants'
+    try {
+      await changeConfiguration(`/v1/admin/networks/${inventory.network.network_id}/${path}`, {
+        method: 'POST', body: { subject_kind: subjectKind, subject_id: subjectId, ...target },
+      })
+      await refresh()
+      navigate(back)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Access grant failed.')
+    }
   }
   const subject = subjectKind === 'user' ? inventory?.accessUsers.find(user => user.user_id === subjectId) : inventory?.accessTeams.find(team => team.team_id === subjectId)
   const back = subjectKind === 'user' ? `/users/${subjectId}` : `/teams/${subjectId}`
@@ -204,8 +252,18 @@ export function CreateGrantPage({ subjectKind }: { subjectKind: 'user' | 'team' 
     <PageHeader title="Grant access" />
     <FormStack onSubmit={submit}>
       <div className="people-editor__context"><KeyRound size={18} /><span>{subjectKind === 'user' ? 'User' : 'Team'}<strong>{subject?.name ?? subjectId}</strong></span></div>
-      <Field label="Access scope"><select value={targetKind} onChange={event => setTargetKind(event.target.value as typeof targetKind)}><option value="network">Entire network, excluding exits</option><option value="node">One node</option><option value="exit">One exit node</option></select></Field>
-      {targetKind === 'network' ? <Callout>Network access does not include exit nodes.</Callout> : <Field label={targetKind === 'exit' ? 'Exit node' : 'Node'}><select value={nodeId} onChange={event => setNodeId(event.target.value)}><option value="">Choose node</option>{choices.map(node => <option key={node.node_id} value={node.node_id}>{node.name || node.node_id}</option>)}</select></Field>}
+      <Field label="Access scope"><select value={targetKind} onChange={event => { setNodeId(''); setTargetKind(event.target.value as typeof targetKind) }}><option value="resource">One resource and service</option><option value="network">Entire network, excluding exits</option><option value="node">One node</option><option value="exit">One exit node</option></select></Field>
+      {targetKind === 'resource' ? <>
+        <Field label="Resource"><select required value={resourceId} onChange={event => setResourceId(event.target.value)}>
+          <option value="">Choose resource</option>
+          {resources.map(item => <option key={item.resource_id} value={item.resource_id}>{item.name} · {item.target_kind === 'prefix' ? item.prefix : item.node_id}</option>)}
+        </select></Field>
+        <Field label="Service"><select required value={serviceId} onChange={event => setServiceId(event.target.value)}>
+          <option value="">Choose service</option>
+          {services.map(item => <option key={item.service_id} value={item.service_id}>{item.name} · {item.protocol.toUpperCase()} {item.ports.map(port => port.first === port.last ? port.first : `${port.first}-${port.last}`).join(', ')}</option>)}
+        </select></Field>
+        {(!resources.length || !services.length) && <Callout>Create a resource and a service through the management API first, or choose another access scope.</Callout>}
+      </> : targetKind === 'network' ? <Callout>Network access does not include exit nodes.</Callout> : <Field label={targetKind === 'exit' ? 'Exit node' : 'Node'}><select value={nodeId} onChange={event => setNodeId(event.target.value)}><option value="">Choose node</option>{choices.map(node => <option key={node.node_id} value={node.node_id}>{node.name || node.node_id}</option>)}</select></Field>}
       <ErrorMessage value={error} />
       <div className="button-row"><Button type="submit" variant="primary">Grant access</Button><Button to={back} variant="quiet">Cancel</Button></div>
     </FormStack>

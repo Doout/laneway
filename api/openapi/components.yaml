@@ -40,6 +40,14 @@ components:
         Sec-Fetch-* browser-context headers are rejected.
 
   parameters:
+    ExpectedConfigurationEpoch:
+      name: expected_configuration_epoch
+      in: query
+      description: Apply this change only if the network still has this configuration epoch. A mismatch returns HTTP 409.
+      schema:
+        type: integer
+        maximum: 9007199254740991
+        minimum: 1
     Limit:
       name: limit
       in: query
@@ -1326,6 +1334,40 @@ components:
           minLength: 1
           maxLength: 256
           description: 1..256 trimmed UTF-8 bytes without NUL.
+    InvitationPage:
+      type: object
+      additionalProperties: false
+      required: [tokens]
+      properties:
+        next_after:
+          $ref: '#/components/schemas/Identifier'
+        tokens:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            required: [token_id, network_id, enrollment_class, state, created_at_unix_seconds, expires_at_unix_seconds]
+            properties:
+              token_id:
+                $ref: '#/components/schemas/Identifier'
+              network_id:
+                $ref: '#/components/schemas/Identifier'
+              user_id:
+                $ref: '#/components/schemas/Identifier'
+              requested_name:
+                type: string
+              enrollment_class:
+                $ref: '#/components/schemas/EnrollmentClass'
+              state:
+                type: string
+                enum: [pending, consumed, expired]
+              created_at_unix_seconds:
+                $ref: '#/components/schemas/UnixSeconds'
+              expires_at_unix_seconds:
+                $ref: '#/components/schemas/UnixSeconds'
+              consumed_at_unix_seconds:
+                $ref: '#/components/schemas/UnixSeconds'
     EnrollmentClass:
       type: string
       enum: [durable, ephemeral, remembered]

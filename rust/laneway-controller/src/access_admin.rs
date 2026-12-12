@@ -29,6 +29,8 @@ pub use service_ports::{Port, ServiceProtocol};
 pub enum AccessError {
     #[error("{0}")]
     Invalid(&'static str),
+    #[error("the network configuration changed, refresh before retrying")]
+    Stale,
     #[error("record not found")]
     Missing,
     #[error("request conflicts with controller state")]
@@ -50,6 +52,9 @@ pub enum Request {
     ListRoutes(Id, usize),
     AssignRoute(Id, Id, RouteSpec),
     ApproveRoute(Id),
+    RejectRoute(Id),
+    ListInvitations(Id, usize, Option<Id>),
+    CancelInvitation(Id),
     WithdrawRoute(Id),
     ListCertificates(Id, usize),
     RevokeCertificate(Id, Vec<u8>, String),
@@ -76,6 +81,7 @@ pub enum Request {
     DeleteAclRule(Id),
     CreateUser(Id, String),
     SetUserEnabled(Id, bool),
+    OffboardUser(Id, i64),
     CreateTeam(Id, String),
     SetMember(Id, Id, bool),
     CreateGrant {
@@ -154,6 +160,7 @@ impl Request {
         matches!(
             self,
             Self::Inventory(_)
+                | Self::ListInvitations(..)
                 | Self::PrivateDns(_)
                 | Self::EndpointStatuses(..)
                 | Self::Topology(..)
@@ -171,6 +178,8 @@ impl Request {
     }
     fn permission(&self) -> &'static str {
         match self {
+            Self::ListInvitations(..) => "node.read",
+            Self::CancelInvitation(_) => "enrollment.issue",
             Self::ListRoutes(..) => "route.read",
             Self::EndpointStatuses(..)
             | Self::Topology(..)
@@ -190,9 +199,10 @@ impl Request {
             | Self::AdvanceFleetUpdate(..)
             | Self::SetNodeCapabilities(..)
             | Self::SetNodeLocation(..) => "node.manage",
-            Self::AssignRoute(..) | Self::ApproveRoute(_) | Self::WithdrawRoute(_) => {
-                "route.manage"
-            }
+            Self::AssignRoute(..)
+            | Self::ApproveRoute(_)
+            | Self::RejectRoute(_)
+            | Self::WithdrawRoute(_) => "route.manage",
             _ if self.is_read() => "acl.read",
             _ => "acl.manage",
         }
@@ -200,6 +210,7 @@ impl Request {
     fn scope(&self, tx: &Transaction<'_>) -> Result<Scope> {
         let object = match self {
             Self::Inventory(net)
+            | Self::ListInvitations(net, ..)
             | Self::PrivateDns(net)
             | Self::EndpointStatuses(net, _)
             | Self::Topology(net, _)
@@ -232,7 +243,9 @@ impl Request {
                     object: false,
                 });
             }
-            Self::SetUserEnabled(id, _) => ("SELECT network_id FROM access_users WHERE id=?", id),
+            Self::OffboardUser(id, _) | Self::SetUserEnabled(id, _) => {
+                ("SELECT network_id FROM access_users WHERE id=?", id)
+            }
             Self::SetMember(id, _, _) => ("SELECT network_id FROM access_teams WHERE id=?", id),
             Self::DeleteGrant(id) => ("SELECT network_id FROM access_grants WHERE id=?", id),
             Self::RevokeNode(id, _)
@@ -242,7 +255,10 @@ impl Request {
             Self::UpdateRelay(id, ..) | Self::DisableRelay(id) => {
                 ("SELECT network_id FROM relays WHERE id=?", id)
             }
-            Self::ApproveRoute(id) | Self::WithdrawRoute(id) => {
+            Self::CancelInvitation(id) => {
+                ("SELECT network_id FROM enrollment_tokens WHERE id=?", id)
+            }
+            Self::ApproveRoute(id) | Self::RejectRoute(id) | Self::WithdrawRoute(id) => {
                 ("SELECT network_id FROM routes WHERE id=?", id)
             }
             Self::UpdateAclRule(id, _) | Self::DeleteAclRule(id) => {
@@ -268,13 +284,23 @@ impl Request {
             object: true,
         })
     }
-    fn execute(self, tx: &Transaction<'_>, net: Id, actor: Actor, now: i64) -> Result<AdminReply> {
+    fn execute(
+        self,
+        tx: &Transaction<'_>,
+        net: Id,
+        actor: Actor,
+        now: i64,
+        expected_epoch: Option<i64>,
+    ) -> Result<AdminReply> {
         let editor = subjects::Editor {
             tx,
             net,
             actor,
             now,
         };
+        if let Some(expected) = expected_epoch {
+            ensure!(expected == editor.current_epoch()?, AccessError::Stale);
+        }
         let data = match self {
             Self::Inventory(_) => inventory::read(tx, net),
             Self::PrivateDns(_) => crate::enrollment::private_dns::admin_catalog(tx, net, now),
@@ -307,6 +333,9 @@ impl Request {
                     created: Some(created),
                 });
             }
+            Self::ListInvitations(_, limit, after) => editor.invitations(limit, after),
+            Self::CancelInvitation(id) => editor.cancel_invitation(id).map(epoch_reply),
+            Self::RejectRoute(id) => editor.reject_route(id).map(epoch_reply),
             Self::ApproveRoute(id) => editor.approve_route(id).map(epoch_reply),
             Self::WithdrawRoute(id) => editor.withdraw_route(id, None).map(epoch_reply),
             Self::ListCertificates(_, limit) => editor.certificates(limit),
@@ -368,6 +397,7 @@ impl Request {
             Self::DeleteAclRule(id) => editor.delete_acl_rule(id),
             Self::CreateUser(_, name) => editor.create_subject(&name, false),
             Self::CreateTeam(_, name) => editor.create_subject(&name, true),
+            Self::OffboardUser(id, epoch) => editor.offboard_user(id, epoch).map(epoch_reply),
             Self::SetUserEnabled(id, on) => editor.set_user_enabled(id, on),
             Self::SetMember(team, user, present) => editor.member(team, user, present),
             Self::CreateGrant {
@@ -413,6 +443,7 @@ impl SessionStore {
         token: &str,
         csrf: Option<&str>,
         access: BrowserAccess,
+        expected_epoch: Option<i64>,
         request: Result<Request>,
     ) -> Result<SessionReply<AdminReply>> {
         let run = |tx: &Transaction<'_>, id: Id, all: bool, now: i64| {
@@ -433,6 +464,7 @@ impl SessionStore {
                     id,
                 },
                 now,
+                expected_epoch,
             )
         };
         match access {
@@ -455,12 +487,27 @@ impl SessionStore {
         root: Option<&RootCredential>,
         request: Result<Request>,
     ) -> Result<AdminReply> {
+        self.bearer_access_if(header, root, None, request)
+    }
+
+    pub fn bearer_access_if(
+        &mut self,
+        header: &str,
+        root: Option<&RootCredential>,
+        expected_epoch: Option<i64>,
+        request: Result<Request>,
+    ) -> Result<AdminReply> {
         self.bearer_write(header, root, |tx, actor, now| {
             let req = request?;
             let permission = req.permission();
             actor.authorize(tx, permission, None)?;
             let scope = req.scope(tx)?;
             scope.conceal(actor.authorize(tx, permission, Some(scope.network)))?;
+            if matches!(req, Request::OffboardUser(..)) {
+                for additional in ["node.manage", "enrollment.issue"] {
+                    scope.conceal(actor.authorize(tx, additional, Some(scope.network)))?;
+                }
+            }
             req.execute(
                 tx,
                 scope.network,
@@ -469,6 +516,7 @@ impl SessionStore {
                     id: actor.id,
                 },
                 now,
+                expected_epoch,
             )
         })
     }

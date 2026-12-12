@@ -1,3 +1,4 @@
+import { Activation, FleetReports } from './Activation'
 import { Activity, ArrowRight, CheckCircle2, Clock3, FileKey2, MonitorDot, Network, Route as RouteIcon, ShieldCheck } from 'lucide-react'
 import { Button, Callout, PageHeader } from '../../components/ui'
 import { useControlPlane } from '../../lib/control-plane'
@@ -43,6 +44,8 @@ export function OverviewPage() {
         { label: 'Enabled relays', value: canReadRelays ? enabledRelays.length : '—', detail: canReadRelays ? undefined : 'Not authorized' },
         { label: 'Enabled rules', value: canReadRules ? enabledRules.length : '—', detail: canReadRules ? `${enabledRules.filter(rule => rule.action === 'accept').length} allow` : 'Not authorized' },
       ]} /> : null}
+      <Activation />
+      {networkId && canReadNodes ? <FleetReports key={networkId} network={networkId} /> : null}
       <div className="overview-board__columns">
         <div className="overview-board__column">
           {canReadRoutes || canReadCertificates ? <OverviewSection id="overview-attention" title="Needs attention" count={attentionCount}>

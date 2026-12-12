@@ -1,3 +1,4 @@
+mod audit_export;
 use std::{
     fs::File,
     io::{Read, Write},
@@ -90,6 +91,13 @@ pub(super) enum Operation {
         network_id: Id,
         #[arg(long, action = ArgAction::Set, num_args = 0..=1, require_equals = true, default_missing_value = "true", default_value_t = false)]
         json: bool,
+        #[command(flatten)]
+        bearer: Bearer,
+    },
+    /// Export all matching audit pages to a new private NDJSON file.
+    AuditExport {
+        #[command(flatten)]
+        options: audit_export::Options,
         #[command(flatten)]
         bearer: Bearer,
     },
@@ -335,6 +343,12 @@ pub(super) enum Route {
         bearer: Bearer,
     },
     Approve {
+        #[arg(long)]
+        route_id: Id,
+        #[command(flatten)]
+        bearer: Bearer,
+    },
+    Reject {
         #[arg(long)]
         route_id: Id,
         #[command(flatten)]
@@ -633,6 +647,12 @@ pub(super) async fn run(connection: Connection, operation: Operation) -> Result<
             format!("/v1/admin/routes/{route_id}/approve"),
             None,
         ),
+        Route(self::Route::Reject { route_id, bearer }) => (
+            Auth::Bearer(bearer),
+            POST,
+            format!("/v1/admin/routes/{route_id}/reject"),
+            None,
+        ),
         Route(self::Route::Withdraw { route_id, identity }) => (
             Auth::Node(identity),
             DELETE,
@@ -673,6 +693,10 @@ pub(super) async fn run(connection: Connection, operation: Operation) -> Result<
         } => {
             let client = Client::new(connection, Auth::Bearer(bearer))?;
             return super::inventory::overview(&client, network_id, json).await;
+        }
+        AuditExport { options, bearer } => {
+            let client = Client::new(connection, Auth::Bearer(bearer))?;
+            return audit_export::run(&client, options).await;
         }
         Audit { list, bearer } => list_request(bearer, list, "audit"),
     };
@@ -933,6 +957,15 @@ impl Client {
         path: &str,
         body: Option<Value>,
     ) -> Result<Value> {
+        self.request_as(method, path, body).await
+    }
+
+    async fn request_as<T: serde::de::DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<T> {
         let mut request = self
             .http
             .request(method, self.origin.join(path)?)

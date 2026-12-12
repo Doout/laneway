@@ -25,6 +25,72 @@ struct Certificate {
 }
 
 impl Editor<'_, '_> {
+    pub(super) fn invitations(&self, limit: usize, after: Option<Id>) -> Result<Value> {
+        self.current_epoch()?;
+        let mut stmt = self.tx.prepare(
+            "SELECT id,requested_name,user_id,enrollment_class,created_at,expires_at,consumed_at
+             FROM enrollment_tokens WHERE network_id=?1 AND (?2 IS NULL OR id<?2)
+             ORDER BY id DESC LIMIT ?3",
+        )?;
+        let mut rows = stmt.query(params![
+            self.net.as_bytes(),
+            after.as_ref().map(Id::as_bytes),
+            i64::try_from(limit)? + 1
+        ])?;
+        let mut invitations = Vec::new();
+        let mut last = None;
+        while invitations.len() < limit {
+            let Some(row) = rows.next()? else { break };
+            let id = row_id(row, 0)?;
+            let expires: i64 = row.get(5)?;
+            let consumed: Option<i64> = row.get(6)?;
+            let state = if consumed.is_some() {
+                "consumed"
+            } else if expires <= self.now {
+                "expired"
+            } else {
+                "pending"
+            };
+            let mut token = json!({"token_id":id.to_string(),"network_id":self.net.to_string(),
+                "enrollment_class":row.get::<_,String>(3)?, "state":state,
+                "created_at_unix_seconds":row.get::<_,i64>(4)?, "expires_at_unix_seconds":expires});
+            if let Some(name) = row.get::<_, Option<String>>(1)? {
+                token["requested_name"] = json!(name);
+            }
+            if let Some(user) = row.get::<_, Option<[u8; 16]>>(2)? {
+                token["user_id"] = json!(Id::new(user)?.to_string());
+            }
+            if let Some(when) = consumed {
+                token["consumed_at_unix_seconds"] = json!(when);
+            }
+            invitations.push(token);
+            last = Some(id);
+        }
+        let mut page = json!({"tokens":invitations});
+        if rows.next()?.is_some()
+            && let Some(id) = last
+        {
+            page["next_after"] = json!(id.to_string());
+        }
+        Ok(page)
+    }
+
+    pub(super) fn cancel_invitation(&self, id: Id) -> Result<i64> {
+        let deleted=self.tx.execute("DELETE FROM enrollment_tokens WHERE id=? AND network_id=? AND consumed_at IS NULL AND expires_at>?",
+            params![id.as_bytes(),self.net.as_bytes(),self.now])?;
+        ensure!(deleted == 1, AccessError::Conflict);
+        audit(
+            self.tx,
+            self.net,
+            &self.actor,
+            self.now,
+            "enrollment_token.revoke",
+            ("enrollment_token", id),
+            json!({}),
+        )?;
+        self.current_epoch()
+    }
+
     pub(super) fn set_node_location(
         &self,
         id: Id,

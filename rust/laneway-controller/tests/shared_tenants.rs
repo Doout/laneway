@@ -251,6 +251,7 @@ async fn shared_controller_serves_distinct_tenants_and_rejects_cross_tenant_cred
                 .status(),
             StatusCode::UNAUTHORIZED
         );
+        test_offboarding(&http, &url, network, own, other).await?;
         let discovery = http
             .get(format!("{url}/.well-known/laneway/bootstrap.json"))
             .send()
@@ -263,5 +264,138 @@ async fn shared_controller_serves_distinct_tenants_and_rejects_cross_tenant_cred
             network.to_string()
         );
     }
+    Ok(())
+}
+
+async fn test_offboarding(
+    http: &Client,
+    url: &str,
+    network: Id,
+    own: &str,
+    other: &str,
+) -> Result<()> {
+    let base = format!("{url}{INVENTORY}/{network}");
+    let post = |path: &str, token: &str, body: Value| {
+        http.post(path)
+            .bearer_auth(token)
+            .header("Content-Type", "application/json")
+            .body(body.to_string())
+            .send()
+    };
+    let read = |path: String| http.get(path).bearer_auth(own).send();
+    let user: Value = serde_json::from_slice(
+        &post(&format!("{base}/users"), own, json!({"name":"Test user"}))
+            .await?
+            .error_for_status()?
+            .bytes()
+            .await?,
+    )?;
+    let id = user["user_id"].as_str().context("missing user")?;
+    let network_info: Value = serde_json::from_slice(
+        &read(base.clone())
+            .await?
+            .error_for_status()?
+            .bytes()
+            .await?,
+    )?;
+    let epoch = network_info["configuration_epoch"]
+        .as_u64()
+        .context("missing epoch")?;
+    let stale = format!("{base}/teams?expected_configuration_epoch={}", epoch - 1);
+    assert_eq!(
+        post(&stale, own, json!({"name":"Stale team"}))
+            .await?
+            .status(),
+        StatusCode::CONFLICT
+    );
+    let invalid = format!(
+        "{base}/teams?expected_configuration_epoch={epoch}&expected_configuration_epoch={epoch}"
+    );
+    assert_eq!(
+        post(&invalid, own, json!({"name":"Invalid team"}))
+            .await?
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs();
+    let tokens = format!("{url}/v1/admin/enrollment-tokens");
+    for name in ["Laptop", "Phone"] {
+        post(
+            &tokens,
+            own,
+            json!({"user_id":id,"network_id":network.to_string(),"requested_name":name,
+           "expires_at_unix_seconds":now+900,"enrollment_class":"remembered"}),
+        )
+        .await?
+        .error_for_status()?;
+    }
+    let offboard = format!("{url}/v1/admin/users/{id}/offboard");
+    let form = json!({"expected_configuration_epoch":epoch});
+    assert_eq!(
+        post(&offboard, other, form.clone()).await?.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        post(
+            &offboard,
+            own,
+            json!({"expected_configuration_epoch":epoch-1})
+        )
+        .await?
+        .status(),
+        StatusCode::CONFLICT
+    );
+    let page_path = format!("{base}/enrollment-tokens?limit=1");
+    let page: Value = serde_json::from_slice(
+        &read(page_path.clone())
+            .await?
+            .error_for_status()?
+            .bytes()
+            .await?,
+    )?;
+    let first = page["next_after"]
+        .as_str()
+        .context("missing invitation cursor")?;
+    assert_eq!(page["tokens"][0]["token_id"], first);
+    assert_eq!(page["tokens"][0]["user_id"], id);
+    assert!(page["tokens"][0].get("enrollment_token").is_none());
+    assert!(page["tokens"][0].get("token_hash").is_none());
+    let cancel = format!("{tokens}/{first}/revoke");
+    post(&cancel, own, json!({})).await?.error_for_status()?;
+    let next: Value = serde_json::from_slice(
+        &read(format!("{page_path}&after={first}"))
+            .await?
+            .error_for_status()?
+            .bytes()
+            .await?,
+    )?;
+    assert_eq!(next["tokens"][0]["state"], "pending");
+    post(&offboard, own, form.clone())
+        .await?
+        .error_for_status()?;
+    assert_eq!(
+        post(&offboard, own, form).await?.status(),
+        StatusCode::CONFLICT
+    );
+    let remaining: Value =
+        serde_json::from_slice(&read(page_path).await?.error_for_status()?.bytes().await?)?;
+    assert_eq!(remaining["tokens"], json!([]));
+    let history: Value = serde_json::from_slice(
+        &read(format!("{base}/audit/page?limit=100"))
+            .await?
+            .error_for_status()?
+            .bytes()
+            .await?,
+    )?;
+    let event = history["events"]
+        .as_array()
+        .context("audit page")?
+        .iter()
+        .find(|e| e["action"] == "access_user.offboard")
+        .context("offboarding audit")?;
+    assert_eq!(event["target_id"], id);
+    assert_eq!(event["details"]["cancelled_invitations"], 1);
     Ok(())
 }

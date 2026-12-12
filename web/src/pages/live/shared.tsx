@@ -1,3 +1,4 @@
+import { zTrafficSelector } from '../../generated/management-v1/generated/zod.gen'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Globe, MonitorDot, Network, TriangleAlert } from 'lucide-react'
@@ -79,18 +80,27 @@ function decodePrefix(value: unknown) {
   if (typeof prefix.address !== 'string' || typeof prefix.prefix_length !== 'number') return undefined
   try {
     const bytes = Array.from(atob(prefix.address), character => character.charCodeAt(0))
+    if (bytes.length === 16) {
+      const words = Array.from({ length: 8 }, (_, i) => ((bytes[2 * i] << 8) | bytes[2 * i + 1]).toString(16))
+      return `${words.join(':')}/${prefix.prefix_length}`
+    }
     if (bytes.length === 4) return `${bytes.join('.')}/${prefix.prefix_length}`
   } catch { /* Keep unfamiliar selector encodings out of the primary UX. */ }
   return undefined
 }
 
 export function selectorDestination(rule: ControllerACLRule) {
-  const prefixes = Array.isArray(rule.selector.destination_prefixes) ? rule.selector.destination_prefixes : []
-  const prefix = decodePrefix(prefixes[0])
-  return prefix ?? (prefixes.length ? 'A configured destination' : 'Any destination')
+  const parsed = zTrafficSelector.safeParse(rule.selector)
+  if (!parsed.success) return 'See technical selector'
+  const nodes = parsed.data.destination_node_ids ?? []
+  const prefixes = parsed.data.destination_prefixes ?? []
+  const targets = prefixes.map(prefix => decodePrefix(prefix) ?? 'Configured prefix')
+  if (nodes.length) targets.push(nodes.length === 1 ? 'One selected node' : `${nodes.length} selected nodes`)
+  return targets.join(', ') || 'Any destination'
 }
 
 export function selectorProtocol(rule: ControllerACLRule) {
+  if (!zTrafficSelector.safeParse(rule.selector).success) return 'See technical selector'
   const value = typeof rule.selector.ip_protocol === 'string' ? rule.selector.ip_protocol.replace('IP_PROTOCOL_', '') : 'ANY'
   const ports = Array.isArray(rule.selector.destination_ports)
     ? rule.selector.destination_ports.map((candidate) => {
@@ -104,15 +114,16 @@ export function selectorProtocol(rule: ControllerACLRule) {
 }
 
 export function selectorSource(rule: ControllerACLRule) {
-  const nodeIds = Array.isArray(rule.selector.source_node_ids) ? rule.selector.source_node_ids : []
-  const prefixes = Array.isArray(rule.selector.source_prefixes) ? rule.selector.source_prefixes : []
-  if (nodeIds.length === 1) return 'One selected node'
-  if (nodeIds.length > 1) return `${nodeIds.length} selected nodes`
-  if (prefixes.length) return prefixes.length === 1 ? 'One source range' : `${prefixes.length} source ranges`
-  return 'Any enrolled node'
+  const parsed = zTrafficSelector.safeParse(rule.selector)
+  if (!parsed.success) return 'See technical selector'
+  const nodes = parsed.data.source_node_ids ?? []
+  const sources = (parsed.data.source_prefixes ?? []).map(prefix => decodePrefix(prefix) ?? 'Configured prefix')
+  if (nodes.length) sources.push(nodes.length === 1 ? 'One selected node' : `${nodes.length} selected nodes`)
+  return sources.join(', ') || 'Any enrolled node'
 }
 
 export function accessRuleSummary(rule: ControllerACLRule) {
+  if (!zTrafficSelector.safeParse(rule.selector).success) return 'See technical selector'
   return `${selectorSource(rule)} → ${selectorDestination(rule)} · ${selectorProtocol(rule)}`
 }
 

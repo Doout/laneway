@@ -85,7 +85,7 @@ export function NetworkPage() {
 
 export function RelayPage() {
   const { relayId } = useParams()
-  const { inventory, hasPermission, request, refresh } = useControlPlane()
+  const { inventory, hasPermission, changeConfiguration, refresh } = useControlPlane()
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const [endpoint, setEndpoint] = useState('')
@@ -101,7 +101,7 @@ export function RelayPage() {
       setError('')
       setPending(true)
       try {
-        const created = await request<{ relay_id: string }>(`/v1/admin/networks/${network.network_id}/relays`, { method: 'POST', body: { service_id: serviceId.trim(), name: name.trim(), endpoint: endpoint.trim() } })
+        const created = await changeConfiguration<{ relay_id: string }>(`/v1/admin/networks/${network.network_id}/relays`, { method: 'POST', body: { service_id: serviceId.trim(), name: name.trim(), endpoint: endpoint.trim() } })
         await refresh()
         navigate(`/infrastructure/relays/${created.relay_id}`)
       } catch (cause) {
@@ -143,8 +143,8 @@ export function RelayPage() {
     setError('')
     setPending(true)
     try {
-      if (activeRelay.enabled) await request(`/v1/admin/relays/${activeRelay.relay_id}/disable`, { method: 'POST' })
-      else await request(`/v1/admin/relays/${activeRelay.relay_id}`, { method: 'PUT', body: { name: activeRelay.name, endpoint: activeRelay.endpoint, enabled: true } })
+      if (activeRelay.enabled) await changeConfiguration(`/v1/admin/relays/${activeRelay.relay_id}/disable`, { method: 'POST' })
+      else await changeConfiguration(`/v1/admin/relays/${activeRelay.relay_id}`, { method: 'PUT', body: { name: activeRelay.name, endpoint: activeRelay.endpoint, enabled: true } })
       await refresh()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Relay update failed.')
@@ -173,7 +173,7 @@ export function RelayPage() {
 }
 
 export function SecurityPage() {
-  const { inventory, hasPermission, request, refresh } = useControlPlane()
+  const { inventory, hasPermission, changeConfiguration, refresh } = useControlPlane()
   const [error, setError] = useState('')
   const [visibility, setVisibility] = useState<RecordVisibility>('current')
   const [query, setQuery] = useState('')
@@ -189,7 +189,7 @@ export function SecurityPage() {
     const reason = window.prompt('Revocation reason')
     if (!reason) return
     try {
-      await request(`/v1/admin/networks/${networkId}/certificates/${serial}/revoke`, { method: 'POST', body: { reason } })
+      await changeConfiguration(`/v1/admin/networks/${networkId}/certificates/${serial}/revoke`, { method: 'POST', body: { reason } })
       await refresh()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Certificate revocation failed.')

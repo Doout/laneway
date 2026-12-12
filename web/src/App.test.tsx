@@ -119,12 +119,12 @@ describe('Laneway browser sessions', () => {
       if (path.endsWith('/auth/login')) return Promise.resolve(jsonResponse(sessionView()))
       if (path.includes('/v1/admin/networks?')) return Promise.resolve(managementResponse({ networks: [{ network_id: networkId, name: 'Private network', ipv4_pool: '100.64.0.0/24', configuration_epoch: 1, created_at_unix_seconds: 1_700_000_000 }] }))
       if (path.includes('/nodes?')) return Promise.resolve(managementResponse({ nodes: [] }))
-      if (path.includes('/access-subjects')) return Promise.resolve(managementResponse({ users: [], teams: [], memberships: [], grants: [] }))
+      if (path.includes('/access-subjects')) return Promise.resolve(managementResponse({ users: [], teams: [], memberships: [], grants: [], services: [], resources: [], resource_grants: [] }))
       if (path.includes('/routes?')) return Promise.resolve(managementResponse({ routes: [] }))
       if (path.includes('/acl-rules?')) return Promise.resolve(managementResponse({ acl_rules: [] }))
       if (path.includes('/relays?')) return Promise.resolve(managementResponse({ relays: [] }))
       if (path.includes('/certificates?')) return Promise.resolve(managementResponse({ certificates: [] }))
-      if (path.includes('/audit?')) return Promise.resolve(managementResponse({ events: [] }))
+      if (path.includes('/audit/page?')) return Promise.resolve(managementResponse({ events: [] }))
       throw new Error(`Unexpected request ${path}`)
     }))
 
@@ -156,7 +156,7 @@ describe('Laneway browser sessions', () => {
       calls.push({ path, init })
       if (path.endsWith('/auth/session')) return Promise.resolve(jsonResponse(sessionView()))
       if (path.includes('/v1/admin/networks?')) return Promise.resolve(managementResponse({ networks: [] }))
-      if (path.endsWith('/v1/admin/audit?limit=250')) return Promise.resolve(managementResponse({ events: [] }))
+      if (path.endsWith('/v1/admin/audit/page?limit=250')) return Promise.resolve(managementResponse({ events: [] }))
       if (path.endsWith('/auth/logout')) {
         logoutAttempts += 1
         return Promise.resolve(logoutAttempts === 1 ? jsonResponse({ error: 'temporarily unavailable' }, 503) : jsonResponse(null, 204))
@@ -177,7 +177,7 @@ describe('Laneway browser sessions', () => {
     expect(logoutCalls).toHaveLength(2)
     expect(new Headers(logoutCalls[0].init?.headers).get('X-Laneway-CSRF')).toBe(csrfToken)
     expect(new Headers(logoutCalls[0].init?.headers).has('Authorization')).toBe(false)
-    expect(calls.filter((call) => call.path.endsWith('/v1/admin/audit?limit=250'))).toHaveLength(1)
+    expect(calls.filter((call) => call.path.endsWith('/v1/admin/audit/page?limit=250'))).toHaveLength(1)
   })
 
   it('filters inventory requests and mutating actions using server permissions', async () => {

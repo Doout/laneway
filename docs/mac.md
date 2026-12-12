@@ -18,6 +18,16 @@ file manager or SSH client.
    site your administrator shared. **Connected** means Laneway has a working
    network path and a valid policy. It cannot tell you whether the site is up.
 
+Open **Connection details** to see which network and device are in use,
+the addresses and routes the daemon selected, and when the policy and
+certificate expire. The path distinguishes direct traffic, QUIC relay and
+TCP fallback. If the daemon stops reporting, these details disappear.
+
+For help, open **Review support summary**. Check the text before copying it.
+The summary includes the version, path, route count and certificate renewal
+status. Addresses, network and device IDs, route prefixes and secrets stay
+out of the summary. Nothing is sent automatically.
+
 Click the shield to disconnect or switch networks. Settings lets you add a
 network or open Laneway at login. The app starts disconnected. It tries to
 restore a lost connection while the session is active. Quitting ends the session.

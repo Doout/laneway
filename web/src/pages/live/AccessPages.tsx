@@ -1,3 +1,4 @@
+import { zTrafficSelector } from '../../generated/management-v1/generated/zod.gen'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Ban, CheckCircle2, ChevronRight, CircleHelp, ShieldCheck, Users } from 'lucide-react'
@@ -5,6 +6,7 @@ import { Button, Callout, ChoiceGroup, Field, FormStack, PageHeader, RecordList,
 import { useControlPlane } from '../../lib/control-plane'
 import { isCanonicalIpPrefix } from '../../lib/ip-prefix'
 import { ErrorMessage, Missing, VisibilityToolbar, accessRulePresentation, accessRuleSummary, ipv4PrefixSelector, aclRuleLabel, selectorDestination, selectorProtocol, selectorSource, validPorts, type RecordVisibility } from './shared'
+import { AccessCheck } from './AccessCheck'
 import '../traffic-workspace.css'
 
 export function AccessPage() {
@@ -31,6 +33,7 @@ export function AccessPage() {
       <Button to="/users" variant="quiet"><Users aria-hidden="true" size={16} />People and teams</Button>
       {networkId && hasPermission('acl.manage', networkId) ? <Button to="/access/new" variant="primary"><ShieldCheck aria-hidden="true" size={16} />Add traffic rule</Button> : null}
     </div>} />
+    {networkId && inventory && hasPermission('node.read', networkId) && <AccessCheck key={networkId} inventory={inventory} />}
     <div className="traffic-views" role="group" aria-label="Traffic rule views">{decisionOptions.map((option) => (
       <button key={option.id} type="button" aria-pressed={decision === option.id} onClick={() => setDecision(option.id)}>{option.label}<small>{option.count}</small></button>
     ))}</div>
@@ -57,20 +60,34 @@ export function AccessPage() {
 
 export function AccessDetailPage() {
   const { ruleId } = useParams()
-  const { inventory, hasPermission, request, refresh } = useControlPlane()
+  const navigate = useNavigate()
+  const { inventory, hasPermission, changeConfiguration, refresh } = useControlPlane()
   const rule = inventory?.aclRules.find((candidate) => candidate.rule_id === ruleId)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   if (!rule) return <Missing title="Access rule not found" back="/access" />
   const activeRule = rule
   const presentation = accessRulePresentation(rule)
-  const canManage = hasPermission('acl.manage', rule.network_id)
+  const supported = zTrafficSelector.safeParse(rule.selector).success
+  const canManage = supported && hasPermission('acl.manage', rule.network_id)
+  async function remove() {
+    if (pending || !canManage || !window.confirm(`Delete ${presentation.title}? Removing a rule can change which traffic is allowed.`)) return
+    setPending(true)
+    setError('')
+    try {
+      await changeConfiguration(`/v1/admin/acl-rules/${activeRule.rule_id}`, { method: 'DELETE' })
+      await refresh()
+      navigate('/access')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not delete the rule.')
+    } finally { setPending(false) }
+  }
   async function toggle() {
     if (pending) return
     setPending(true)
     setError('')
     try {
-      await request(`/v1/admin/acl-rules/${activeRule.rule_id}`, {
+      await changeConfiguration(`/v1/admin/acl-rules/${activeRule.rule_id}`, {
         method: 'PUT',
         body: { priority: activeRule.priority, action: activeRule.action, selector: activeRule.selector, description: activeRule.description, enabled: !activeRule.enabled },
       })
@@ -93,10 +110,12 @@ export function AccessDetailPage() {
             ['Service', selectorProtocol(rule)],
           ]} />
         </section>
+        {!supported && <Callout>This selector is read-only. Review the complete selector below before changing it through the API.</Callout>}
         <details className="advanced-settings"><summary>Technical selector</summary><pre>{JSON.stringify(rule.selector, null, 2)}</pre></details>
         {canManage ? <section aria-labelledby="rule-availability">
           <h2 className="traffic-section-heading" id="rule-availability">Rule availability</h2>
           <ErrorMessage value={error} />
+          <Button variant="danger" disabled={pending} onClick={() => void remove()}>Delete rule</Button>
           <Button variant={rule.enabled ? 'danger' : 'primary'} disabled={pending} onClick={() => void toggle()}>{pending ? 'Updating…' : rule.enabled ? 'Disable rule' : 'Enable rule'}</Button>
         </section> : null}
       </div>
@@ -111,7 +130,7 @@ export function AccessDetailPage() {
 }
 
 export function CreateAccessPage() {
-  const { inventory, request, refresh } = useControlPlane()
+  const { inventory, changeConfiguration, refresh } = useControlPlane()
   const navigate = useNavigate()
   const [description, setDescription] = useState('')
   const suggestedPriority = (inventory?.aclRules.length ?? 0) ? Math.max(...(inventory?.aclRules ?? []).map((rule) => rule.priority)) + 10 : 100
@@ -134,7 +153,7 @@ export function CreateAccessPage() {
     setPending(true)
     setError('')
     try {
-      const created = await request<{ rule_id: string }>(`/v1/admin/networks/${inventory.network.network_id}/acl-rules`, {
+      const created = await changeConfiguration<{ rule_id: string }>(`/v1/admin/networks/${inventory.network.network_id}/acl-rules`, {
         method: 'POST',
         body: { description: description.trim(), priority: Number(priority), action, selector: ipv4PrefixSelector(destination, protocol, portExpression) },
       })
