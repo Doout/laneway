@@ -9,27 +9,28 @@ file manager or SSH client.
 1. Install the package for your Mac and open Laneway in Applications.
 2. Click the shield in the menu bar. Choose **Copy pairing code** and send
    the code to your network administrator. Keep Laneway open.
-3. Call your administrator and read the 12 characters on your Mac to them.
-   They will send you an invitation link. Open it or choose **Paste invitation**.
+3. Call your administrator and read the three groups of characters under
+   **Pairing code copied**. They will send you an invitation link. Open it
+   or copy it and choose **Paste invitation**.
 4. Check the network address. Ask your administrator to read the second code
-   to you. If the address or code differs, cancel. Otherwise choose
-   **Join network** and approve the macOS prompt.
+   to you. If the address or code differs, cancel. Otherwise select **The network
+   and code match**, choose **Join network** and approve the macOS prompt.
 5. Open a service you have permission to use. For example, open the private
    site your administrator shared. **Connected** means Laneway has a working
    network path and a valid policy. It cannot tell you whether the site is up.
 
-Open **Connection details** to see which network and device are in use,
-the addresses and routes the daemon selected, and when the policy and
-certificate expire. The path distinguishes direct traffic, QUIC relay and
+Click the address next to **This Mac** to copy it. Open **Connection details**
+to see the network and device IDs, assigned addresses, selected routes and
+expiry dates. The path distinguishes direct traffic, QUIC relay and
 TCP fallback. If the daemon stops reporting, these details disappear.
 
-For help, open **Review support summary**. Check the text before copying it.
+For help, open **Support summary**. Check the text before copying it.
 The summary includes the version, path, route count and certificate renewal
 status. Addresses, network and device IDs, route prefixes and secrets stay
 out of the summary. Nothing is sent automatically.
 
-Click the shield to disconnect or switch networks. Settings lets you add a
-network or open Laneway at login. The app starts disconnected. It tries to
+To switch networks, disconnect, click the network name and choose another one.
+Use Settings to add a network or open Laneway at login. The app starts disconnected. It tries to
 restore a lost connection while the session is active.
 
 After sleep, the menu clears the connection details. It waits for a new

@@ -1,8 +1,10 @@
 import Foundation
+import CryptoKit
 
 // This executable stands in for the runtime. No private routes or logins are needed.
 enum Runtime {
   static func request(_ arguments: [String], data: Data = Data()) async throws -> Data {
+    if arguments == ["desktop", "join"] { return Data() }
     precondition(arguments == ["desktop", "profiles"])
     return Data(#"["one.example","two.example","lost.example"]"#.utf8)
   }
@@ -18,6 +20,32 @@ enum Runtime {
 
 @main struct ConnectionTests {
   @MainActor static func main() async throws {
+    if CommandLine.arguments.count == 3 {
+      let key = try P256.KeyAgreement.PrivateKey(rawRepresentation: Data(repeating: 17, count: 32))
+      let model = Connection(pairing: Pairing(key: key))
+      let fingerprint = CommandLine.arguments[2]
+      await model.load()
+      model.acceptLink(CommandLine.arguments[1])
+      precondition(model.invitation?.fingerprint == fingerprint)
+      model.join()
+      precondition(model.phase == .idle && model.invitation != nil)
+      model.confirmedFingerprint = "another invitation"
+      model.join()
+      precondition(model.phase == .idle && model.invitation != nil)
+      model.confirmedFingerprint = fingerprint
+      model.resetPairing()
+      precondition(model.confirmedFingerprint == nil && model.invitation == nil)
+      model.acceptLink(CommandLine.arguments[1])
+      precondition(model.invitation == nil)
+      let verified = Connection(pairing: Pairing(key: key))
+      await verified.load()
+      verified.acceptLink(CommandLine.arguments[1])
+      verified.confirmedFingerprint = fingerprint
+      verified.join()
+      precondition(verified.phase == .joining && verified.confirmedFingerprint == nil)
+      print("Invitation confirmation and cancellation checks passed")
+      return
+    }
     if CommandLine.arguments.count == 2 {
       let domain = CommandLine.arguments[1]
       if domain == "lost.example" { exit(1) }

@@ -1,189 +1,264 @@
 import SwiftUI
 
+// Use the property wrapper on SDKs where the command-line tools omit SwiftUIMacros.
+typealias ViewState<Value> = SwiftUI.State<Value>
+
 struct MenuPanel: View {
+  private static let mark = Bundle.main.url(forResource: "LanewayMark", withExtension: "icns")
+    .flatMap { NSImage(contentsOf: $0) }
+
+  enum Page: String {
+    case home = "Laneway"
+    case details = "Connection details"
+    case support = "Support summary"
+  }
+
   @ObservedObject var model: Connection
-  private var busy: Bool { model.phase != .idle }
-  private var active: Bool { model.phase == .active }
+  @ViewState var page = Page.home
+  private var pairing: Bool { model.pairingVisible && model.phase == .idle }
+  private var current: Page { model.heartbeat == nil ? .home : page }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      HStack {
-        Image(systemName: "lock.shield.fill")
-          .font(.title2.weight(.semibold)).foregroundStyle(.teal)
-        Text("Laneway").font(.headline)
-        Spacer()
-        Menu {
-          Toggle(
-            "Open at login", isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() }))
-          Toggle(
-            "Connection alerts", isOn: Binding(get: { model.alerts }, set: model.setAlerts))
-            .disabled(model.requestingAlerts)
-          if !model.networks.isEmpty {
-            Button("Add network…") { model.pairingVisible = true }.disabled(busy)
-            Button("Forget network…", role: .destructive) { model.forget() }.disabled(busy)
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 9) {
+        if current == .home {
+          if let mark = Self.mark {
+            Image(nsImage: mark).resizable().frame(width: 23, height: 23).accessibilityHidden(true)
           }
-          Divider()
-          Button("Quit Laneway") { NSApp.terminate(nil) }.keyboardShortcut("q")
-        } label: {
-          Image(systemName: "gearshape")
+        } else {
+          Button { page = .home } label: {
+            Image(systemName: "chevron.left").frame(width: 23, height: 23)
+          }
+          .buttonStyle(.plain).accessibilityLabel("Back to connection")
+          .keyboardShortcut(.cancelAction)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .accessibilityLabel("Settings")
+        Text(current.rawValue).font(.system(size: 15, weight: .semibold))
+        Spacer()
+        settings
       }
-      if !model.ready && model.message == nil {
-        ProgressView().controlSize(.small)
-      } else if model.pairingVisible && !busy {
-        pairing
-      } else if model.ready {
-        connection
+      .padding(.horizontal, 18).frame(height: 52)
+      Divider()
+      if !model.ready {
+        if model.message == nil {
+          ProgressView("Loading networks…").controlSize(.small).padding(20)
+        } else {
+          Button("Try again") {
+            model.message = nil
+            Task { await model.load() }
+          }.padding(18)
+        }
+      } else if pairing {
+        PairingPanel(model: model)
+      } else if current == .details, let report = model.heartbeat {
+        ConnectionDetails(report: report)
+      } else if current == .support, let report = model.heartbeat {
+        SupportSummary(report: report)
+      } else {
+        home
       }
       if let message = model.message {
-        Label(message, systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
+        Divider()
+        Label {
+          Text(message).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+          Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+        .padding(18)
       }
     }
-    .padding(20).frame(width: 352, alignment: .leading)
-    .background(
-      LinearGradient(
-        colors: [.teal.opacity(active ? 0.14 : 0.07), .clear],
-        startPoint: .topLeading, endPoint: .bottomTrailing)
-    )
-    .background(Color(nsColor: .windowBackgroundColor))
+    .frame(width: 356, alignment: .leading)
+    .background(Color(nsColor: .controlBackgroundColor))
+    .onChange(of: model.phase) { _, phase in
+      if phase != .active { page = .home }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSPopover.didCloseNotification)) { _ in
+      page = .home
+    }
   }
 
-  @ViewBuilder private var pairing: some View {
-    if let invitation = model.invitation {
-      Text("Join this network?").font(.title2.bold())
-      Text(invitation.domain).font(.headline).textSelection(.enabled)
-      Text(
-        "Compare this second code with your administrator by phone or in person. If it differs, cancel."
-      )
-      .fixedSize(horizontal: false, vertical: true)
-      verification(invitation.fingerprint)
-      Text("macOS will ask for permission to route private traffic through this network.")
-        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      action("Join network", model.join)
-      Button("Cancel", action: model.resetPairing).buttonStyle(.link)
-    } else {
-      Text("Connect this Mac").font(.title2.bold())
-      Text(
-        "Send your pairing code to your administrator. Keep Laneway open until you join."
-      )
-      .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      action(model.copied ? "Pairing code copied" : "Copy pairing code", model.copyCode)
-      Text("Read this code to your administrator by phone or in person.")
-        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      verification(model.pairing.verification)
+  private var settings: some View {
+    Menu {
+      Toggle("Open at login", isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() }))
+      Toggle("Connection alerts", isOn: Binding(get: { model.alerts }, set: model.setAlerts))
+        .disabled(model.requestingAlerts)
+      if !model.networks.isEmpty && !pairing {
+        Divider()
+        Button("Add network…") {
+          model.message = nil
+          model.pairingVisible = true
+        }.disabled(model.phase != .idle || !model.ready)
+        Button("Forget network…", role: .destructive, action: model.forget)
+          .disabled(model.phase != .idle || !model.ready)
+      }
       Divider()
-      Button {
-        model.acceptLink(NSPasteboard.general.string(forType: .string) ?? "")
-      } label: {
-        Label("Paste invitation", systemImage: "doc.on.clipboard")
-      }
-      .buttonStyle(.link)
-      if !model.networks.isEmpty {
-        Button("Back to networks", action: model.resetPairing).buttonStyle(.link)
-      }
+      Button("Quit Laneway") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    } label: {
+      Image(systemName: "gearshape").font(.system(size: 16)).frame(width: 24, height: 24)
     }
+    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+    .help("Settings").accessibilityLabel("Settings")
   }
 
-  @ViewBuilder private var connection: some View {
-    HStack(spacing: 12) {
-      Image(systemName: active ? "checkmark.shield.fill" : "shield")
-        .font(.system(size: 34)).foregroundStyle(active ? Color.teal : .secondary)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(model.phase.rawValue).font(.title2.bold())
-        if !model.selected.isEmpty { Text(model.selected).foregroundStyle(.secondary) }
+  @ViewBuilder private var home: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 9) {
+        switch model.phase {
+        case .active, .idle:
+          Circle().fill(model.phase == .active ? Color.green : Color.secondary)
+            .frame(width: 9, height: 9)
+            .background(Circle().fill(model.phase == .active ? Color.green.opacity(0.15) : Color.secondary.opacity(0.12)).padding(-4))
+            .padding(4).accessibilityHidden(true)
+        default:
+          ProgressView().controlSize(.small)
+        }
+        Text(model.phase.rawValue).font(.system(size: 21, weight: .semibold))
+        Spacer(minLength: 0)
+        switch model.phase {
+        case .idle:
+          Button("Connect", action: model.connect)
+            .buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
+        case .active, .recovering:
+          Button("Disconnect", action: model.stop).controlSize(.large)
+        case .starting:
+          Button("Cancel", action: model.stop).controlSize(.large)
+        case .joining, .stopping:
+          EmptyView()
+        }
+      }
+      .frame(minHeight: 34)
+      switch model.phase {
+      case .joining: hint("Checking your invitation…")
+      case .starting: hint("Approve the network request when macOS asks.")
+      case .recovering: hint("Checking your connection. If this continues, check Wi-Fi or disconnect and try again.")
+      case .stopping: hint("Removing private routes…")
+      default: EmptyView()
       }
     }
-    if !busy && model.networks.count > 1 {
-      Picker("Network", selection: $model.selected) {
-        ForEach(model.networks, id: \.self) { Text($0) }
+    .padding(.horizontal, 18).padding(.vertical, 18)
+    Divider()
+    VStack(spacing: 0) {
+      if model.phase != .joining {
+        MenuRow(symbol: "network", title: "Network") {
+          if model.phase == .idle && model.networks.count > 1 {
+            Menu {
+              Picker("Network", selection: $model.selected) {
+                ForEach(model.networks, id: \.self) { Text($0).tag($0) }
+              }.pickerStyle(.inline)
+            } label: {
+              HStack(spacing: 5) {
+                domain
+                Image(systemName: "chevron.up.chevron.down").font(.caption.bold())
+              }
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
+              .accessibilityLabel("Choose network").accessibilityValue(model.selected)
+          } else { domain }
+        }
       }
-    }
-    if let report = model.heartbeat {
-      Text("Open a private service in your browser or another app to check access.")
-        .fixedSize(horizontal: false, vertical: true)
-      DisclosureGroup("Connection details") {
-        ConnectionDetails(report: report)
-      }.foregroundStyle(.secondary)
-    } else if model.phase == .recovering {
-      Text("Waiting for a fresh connection check. If this continues, check your internet connection, then disconnect and reconnect.")
-        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    } else if model.phase == .starting {
-      Text("Approve the network request when macOS asks.")
-        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    }
-    if busy {
-      Button(active || model.phase == .recovering ? "Disconnect" : "Cancel", action: model.stop)
-        .controlSize(.large).disabled(model.phase == .joining || model.phase == .stopping)
-    } else {
-      action("Connect", model.connect)
-    }
+      if let report = model.heartbeat {
+        if let address = report.addresses?.first {
+          MenuRow(symbol: "laptopcomputer", title: "This Mac") {
+            CopyValue(text: address)
+          }
+        }
+        Divider().padding(.vertical, 5)
+        destination(.details, symbol: "info.circle")
+        destination(.support, symbol: "lifepreserver")
+      } else if model.phase == .idle && model.message == nil {
+        hint("Only private network traffic goes through Laneway.")
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, 18).padding(.top, 5).padding(.bottom, 9)
+      }
+    }.padding(.vertical, 7)
   }
 
-  private func verification(_ code: String) -> some View {
-    let groups = stride(from: 0, to: code.count, by: 4).map { String(code.dropFirst($0).prefix(4)) }
-    return Text(groups.joined(separator: "  "))
-      .font(.system(size: 20, weight: .medium, design: .monospaced))
-      .tracking(1).frame(maxWidth: .infinity).padding(.vertical, 10)
-      .background(.teal.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
-      .accessibilityLabel(code.map(String.init).joined(separator: " "))
+  private var domain: some View {
+    Text(model.selected).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true).foregroundStyle(.primary.opacity(0.74))
+      .help(model.selected)
   }
 
-  private func action(_ title: String, _ run: @escaping () -> Void) -> some View {
-    Button(action: run) { Text(title).frame(maxWidth: .infinity) }
-      .buttonStyle(.borderedProminent).controlSize(.large)
+  private func destination(_ target: Page, symbol: String) -> some View {
+    Button { page = target } label: {
+      MenuRow(symbol: symbol, title: target.rawValue) {
+        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+      }
+    }.buttonStyle(RowStyle())
   }
 }
 
-private struct ConnectionDetails: View {
-  let report: Heartbeat
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      LabeledContent("Path", value: report.transport)
-      LabeledContent("Version", value: report.version ?? "Unavailable")
-      if let network = report.network { identifier("Network", network) }
-      if let device = report.device { identifier("Device", device) }
-      if let expiry = report.configurationExpiry { deadline("Policy valid until", expiry) }
-      if let expiry = report.sessionExpiry, expiry > 0 { deadline("Session ends", expiry) }
-      if let expiry = report.certificateExpiry { deadline("Certificate expires", expiry) }
-      if report.renewalDue == true {
-        Label("Certificate renewal due", systemImage: "exclamationmark.triangle")
-      }
-      if let addresses = report.addresses, !addresses.isEmpty {
-        Text("Assigned addresses").font(.headline)
-        Text(addresses.joined(separator: ", ")).textSelection(.enabled)
-      }
-      Text("Selected routes (\(report.routes ?? 0))").font(.headline)
-      if let prefixes = report.prefixes, !prefixes.isEmpty {
-        ScrollView {
-          Text(prefixes.joined(separator: "\n")).font(.body.monospaced())
-            .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-        }.frame(maxHeight: 82)
-      }
-      DisclosureGroup("Review support summary") {
-        Text(report.supportSummary).frame(maxWidth: .infinity, alignment: .leading)
-          .textSelection(.enabled)
-        Button("Copy summary") {
-          NSPasteboard.general.clearContents()
-          NSPasteboard.general.setString(report.supportSummary, forType: .string)
-        }
-      }
-    }.padding(.top, 8)
+private struct RowStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HoverRow(label: configuration.label, pressed: configuration.isPressed)
   }
-
-  private func identifier(_ label: String, _ value: String) -> some View {
-    LabeledContent(label) {
-      Text(value).font(.caption.monospaced()).textSelection(.enabled)
+  struct HoverRow: View {
+    let label: ButtonStyleConfiguration.Label
+    let pressed: Bool
+    @ViewState private var hover = false
+    var body: some View {
+      label.background(
+        RoundedRectangle(cornerRadius: 7)
+          .fill(.primary.opacity(pressed ? 0.12 : hover ? 0.06 : 0)).padding(.horizontal, 8)
+      )
+      .onHover { hover = $0 }
     }
   }
+}
 
-  private func deadline(_ label: String, _ seconds: Int) -> some View {
-    LabeledContent(
-      label,
-      value: Date(timeIntervalSince1970: Double(seconds))
-        .formatted(date: .abbreviated, time: .standard))
+private struct MenuRow<Trailing: View>: View {
+  let symbol: String
+  let title: String
+  @ViewBuilder let trailing: () -> Trailing
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(.secondary)
+        .frame(width: 18).accessibilityHidden(true)
+      Text(title).fixedSize()
+      Spacer(minLength: 0)
+      trailing()
+    }
+    .padding(.horizontal, 18).frame(minHeight: 37).contentShape(Rectangle())
+  }
+}
+
+func hint(_ text: String) -> some View {
+  Text(text).foregroundStyle(.primary.opacity(0.74)).lineSpacing(2)
+    .fixedSize(horizontal: false, vertical: true)
+}
+
+private struct CopyValue: View {
+  let text: String
+  @ViewState private var copied: String?
+  var body: some View {
+    Button {
+      NSPasteboard.general.clearContents()
+      if NSPasteboard.general.setString(text, forType: .string) { copied = text }
+    } label: {
+      HStack(spacing: 7) {
+        Text(text).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+        Image(systemName: copied == text ? "checkmark" : "doc.on.doc").frame(width: 14)
+      }.foregroundStyle(.primary.opacity(0.74))
+    }
+    .buttonStyle(.plain).help("Copy " + text).accessibilityLabel("Copy address " + text)
+    .task(id: copied) {
+      guard copied != nil else { return }
+      do { try await Task.sleep(for: .seconds(2)) } catch { return }
+      copied = nil
+    }
+  }
+}
+
+struct PrimaryButton: ButtonStyle {
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.system(size: 13, weight: .medium))
+      .foregroundStyle(enabled ? Color.white : .secondary)
+      .padding(.horizontal, 15).frame(minHeight: 31)
+      .background(
+        Capsule().fill(enabled ? Color(red: 0.01, green: 0.39, blue: 0.82) : .secondary.opacity(0.10))
+      )
+      .opacity(configuration.isPressed ? 0.8 : 1)
+      .contentShape(Capsule())
   }
 }
