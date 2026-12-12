@@ -1032,7 +1032,12 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
         throw new Error('Refresh this network before making changes.')
       }
       const query = new URLSearchParams({ expected_configuration_epoch: String(network.configuration_epoch) })
-      return request<T>(`${path}?${query}`, options)
+      return request<T>(`${path}?${query}`, options).catch((error: unknown) => {
+        if (error instanceof TypeError || error instanceof SyntaxError) {
+          throw new Error('We could not confirm this change. Refresh and check what was saved before trying again.')
+        }
+        throw error
+      })
     },
     request,
   }), [authError, authPending, authState, captureSessionBinding, clearIssuedEnrollmentToken, hasPermission, inventory, inventoryError, inventoryPending, isSessionBindingCurrent, live, loadInventory, peekIssuedEnrollmentToken, request, retryAuthentication, rotateSession, selectedNetworkId, selectNetwork, session, signIn, signOut, storeIssuedEnrollmentToken, takeIssuedEnrollmentToken])

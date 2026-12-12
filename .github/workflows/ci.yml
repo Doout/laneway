@@ -64,6 +64,17 @@ jobs:
           corepack pnpm build:live
           LANEWAY_EXPECTED_BUILD_MODE=live corepack pnpm exec playwright test e2e/build-mode.spec.ts e2e/node-map.spec.ts
 
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@779680da715d629ac1d338a641029a2f4372abb5 # v2.8.2
+        with:
+          workspaces: rust
+          shared-key: live-console
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Test enrollment, concurrent edits and recovery on a disposable controller
+        run: |
+          cargo build --locked --manifest-path rust/Cargo.toml -p laneway-controller --bin laneway-controller -p lanewayd-rs --bin lanewayd-rs
+          node web/scripts/live-controller.mjs
+
   desktop:
     name: Desktop foundation (macOS)
     runs-on: macos-15
