@@ -8,7 +8,7 @@ extension Data {
   }
 }
 
-/// A fresh key lives only for this pairing. The public code can be shared with an administrator.
+/// Keep the private key in memory until the user joins or cancels.
 struct Pairing {
   let key: P256.KeyAgreement.PrivateKey
   init(key: P256.KeyAgreement.PrivateKey = .init()) { self.key = key }

@@ -1,4 +1,4 @@
-//! A one-shot GUI authorization. No persistent listener, sudoers changes or passwords in the app.
+//! Ask macOS to authorize the network helper for one connection.
 use super::trusted_executable;
 use anyhow::{Result, ensure};
 use std::{
@@ -63,7 +63,7 @@ pub(super) fn authorize() -> Result<(UnixStream, Child)> {
     let endpoint = Endpoint(path);
     let listener = UnixListener::bind(&endpoint.0)?;
     listener.set_nonblocking(true)?;
-    // Only a kernel PID and local random hex are interpolated. No controller or user input.
+    // Only the process ID and a random hex string can vary in this command.
     let script = format!(
         r#"do shell script "exec '{RUNTIME}' --desktop-helper {} {nonce}" with administrator privileges"#,
         std::process::id()

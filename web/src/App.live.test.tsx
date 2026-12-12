@@ -344,7 +344,7 @@ describe('shipped live application authorization', () => {
       fireEvent.change(await screen.findByLabelText('Device name'), { target: { value: 'Laptop' } })
       fireEvent.change(screen.getByLabelText('Enrollment'), { target: { value: 'mac' } })
       fireEvent.change(screen.getByLabelText('Mac pairing code'), { target: { value: 'mac1.test' } })
-      fireEvent.change(screen.getByLabelText('Verification characters'), { target: { value: '123456789ABC' } })
+      fireEvent.change(screen.getByLabelText('Check code'), { target: { value: '123456789ABC' } })
       fireEvent.click(screen.getByRole('button', { name: 'Create Mac invitation' }))
       expect(await screen.findByText('laneway://join/v1/sealed')).toBeVisible()
       expect(prepare).toHaveBeenCalledWith('mac1.test', '123456789ABC', networkId, window.location.origin)

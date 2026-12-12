@@ -10,7 +10,7 @@ enum Runtime {
   enum Failure: Error { case installation, operation }
 
   static func command(_ arguments: [String]) throws -> Process {
-    // Never run a substituted binary, even for an unprivileged request containing an invitation.
+    // Check the executable and its parent directories before passing an invitation.
     var current = executable
     while current.path != "/" {
       let attributes = try FileManager.default.attributesOfItem(atPath: current.path)

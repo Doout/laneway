@@ -41,7 +41,8 @@ final class Connection: ObservableObject {
       ready = true
       pairingVisible = networks.isEmpty || invitation != nil
     } catch {
-      message = "Install the Laneway package again to restore the connection service."
+      message =
+        "Laneway could not load your saved networks. Reopen the app or check the installation."
     }
   }
 
@@ -58,15 +59,15 @@ final class Connection: ObservableObject {
     do {
       let proposal = try pairing.open(link.trimmingCharacters(in: .whitespacesAndNewlines))
       guard !networks.contains(proposal.domain) else {
-        message = "This Mac has already joined that network."
+        message = "This network is already on your Mac."
         return
       }
       invitation = proposal
     } catch Pairing.Failure.expired {
-      message = "This invitation has expired. Ask for a fresh one."
+      message = "Invitation expired. Ask for a new link."
     } catch {
       message =
-        "This invitation doesn’t match your current pairing code. Copy the code and try again."
+        "This link does not match this Mac. Send your current pairing code and ask for a new link."
     }
   }
 
@@ -82,7 +83,7 @@ final class Connection: ObservableObject {
     guard ready, phase == .idle, let proposal = invitation else { return }
     resetPairing()
     guard proposal.expiry > .now else {
-      message = "This invitation has expired. Ask for a fresh one."
+      message = "Invitation expired. Ask for a new link."
       return
     }
     phase = .joining
@@ -98,7 +99,7 @@ final class Connection: ObservableObject {
         phase = .idle
         pairingVisible = true
         message =
-          "Couldn’t verify the invitation. Check your internet connection and ask for a new link."
+          "Laneway could not verify the invitation. Check your connection and ask for a new link."
       }
     }
   }
@@ -130,7 +131,7 @@ final class Connection: ObservableObject {
       }
     } catch {
       phase = .idle
-      message = "The connection service couldn’t start. Reinstall Laneway and try again."
+      message = "Laneway could not start the network service. Check the installation."
     }
     onChange?()
   }
@@ -177,8 +178,8 @@ final class Connection: ObservableObject {
     if !requested || child.terminationStatus != 0 {
       message =
         requested
-        ? "Couldn’t confirm network cleanup. Check your connection before retrying."
-        : "Connection ended. Check your internet access, allow the macOS prompt, or ask your administrator to verify access."
+        ? "Laneway could not confirm that it removed the private routes. Ask your administrator to check."
+        : "Connection ended. Check your internet connection and try again. If it keeps happening, ask your administrator to check access."
     }
     onChange?()
   }
@@ -188,7 +189,7 @@ final class Connection: ObservableObject {
     let alert = NSAlert()
     alert.messageText = "Forget \(selected)?"
     alert.informativeText =
-      "You’ll need a new invitation to reconnect. Your administrator can revoke the device separately."
+      "This removes the login from your Mac. You will need a new invitation to reconnect. Ask your administrator to revoke the device."
     alert.addButton(withTitle: "Forget")
     alert.addButton(withTitle: "Cancel")
     guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -200,7 +201,7 @@ final class Connection: ObservableObject {
         await load()
       } catch {
         ready = true
-        message = "Couldn’t remove this network. Try again."
+        message = "Laneway could not remove this network. Try again."
       }
     }
   }
@@ -212,7 +213,7 @@ final class Connection: ObservableObject {
       } else {
         try SMAppService.mainApp.register()
       }
-    } catch { message = "Check Laneway in System Settings → Login Items." }
+    } catch { message = "Open System Settings and check Login Items for Laneway." }
     login = SMAppService.mainApp.status == .enabled
     if SMAppService.mainApp.status == .requiresApproval {
       SMAppService.openSystemSettingsLoginItems()

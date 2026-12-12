@@ -3,7 +3,7 @@ import Foundation
 
 @main struct Tests {
   static func main() throws {
-    // Test key only. Pair with the actual Web Crypto module in the console.
+    // The round-trip test uses a fixed key across two Swift processes.
     let pairing = try Pairing(
       key: P256.KeyAgreement.PrivateKey(rawRepresentation: Data(repeating: 17, count: 32)))
     if CommandLine.arguments.count == 1 {

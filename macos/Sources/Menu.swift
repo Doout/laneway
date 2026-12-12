@@ -14,10 +14,10 @@ struct MenuPanel: View {
         Spacer()
         Menu {
           Toggle(
-            "Open at Login", isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() }))
+            "Open at login", isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() }))
           if !model.networks.isEmpty {
-            Button("Add Network…") { model.pairingVisible = true }.disabled(busy)
-            Button("Forget Network…", role: .destructive) { model.forget() }.disabled(busy)
+            Button("Add network…") { model.pairingVisible = true }.disabled(busy)
+            Button("Forget network…", role: .destructive) { model.forget() }.disabled(busy)
           }
           Divider()
           Button("Quit Laneway") { NSApp.terminate(nil) }.keyboardShortcut("q")
@@ -53,33 +53,33 @@ struct MenuPanel: View {
       Text("Join this network?").font(.title2.bold())
       Text(invitation.domain).font(.headline).textSelection(.enabled)
       Text(
-        "Check these characters with your administrator by phone or in person. Only join if they match."
+        "Compare this second code with your administrator by phone or in person. If it differs, cancel."
       )
       .fixedSize(horizontal: false, vertical: true)
       verification(invitation.fingerprint)
-      Text("This network can route approved traffic on your Mac. macOS will ask for permission.")
+      Text("macOS will ask for permission to route private traffic through this network.")
         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      action("Confirm and Join", model.join)
+      action("Join network", model.join)
       Button("Cancel", action: model.resetPairing).buttonStyle(.link)
     } else {
       Text("Connect this Mac").font(.title2.bold())
       Text(
-        "Share your pairing code with your administrator. Keep Laneway running until you receive your private invitation."
+        "Send your pairing code to your administrator. Keep Laneway open until you join."
       )
       .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      action(model.copied ? "Pairing Code Copied" : "Copy Pairing Code", model.copyCode)
-      Text("Read these characters to your administrator by phone or in person.")
+      action(model.copied ? "Pairing code copied" : "Copy pairing code", model.copyCode)
+      Text("Read this code to your administrator by phone or in person.")
         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       verification(model.pairing.verification)
       Divider()
       Button {
         model.acceptLink(NSPasteboard.general.string(forType: .string) ?? "")
       } label: {
-        Label("Paste Invitation", systemImage: "doc.on.clipboard")
+        Label("Paste invitation", systemImage: "doc.on.clipboard")
       }
       .buttonStyle(.link)
       if !model.networks.isEmpty {
-        Button("Back to Networks", action: model.resetPairing).buttonStyle(.link)
+        Button("Back to networks", action: model.resetPairing).buttonStyle(.link)
       }
     }
   }
@@ -99,14 +99,14 @@ struct MenuPanel: View {
       }
     }
     if let report = model.heartbeat {
-      Text("Use your usual apps to reach the services your administrator has shared.")
+      Text("Open a private service in your browser or another app to check access.")
         .fixedSize(horizontal: false, vertical: true)
       DisclosureGroup("Connection details") {
         LabeledContent("Path", value: report.path == "direct" ? "Direct" : "Relay")
         LabeledContent("Routes", value: String(report.routes ?? 0))
       }.foregroundStyle(.secondary)
     } else if model.phase == .starting {
-      Text("Allow macOS to set up private network access when prompted.")
+      Text("Approve the network request when macOS asks.")
         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
     if busy {

@@ -1,4 +1,4 @@
-//! The menu app owns one foreground process. EOF on its private pipe ends the session.
+//! Closing the menu app closes the pipe and ends the foreground session.
 use super::{
     bootstrap, connect,
     enrollment::RedeemTarget,
@@ -42,7 +42,7 @@ pub(super) fn run(operation: Operation) -> Result<()> {
             super::runtime()?.block_on(join(invite))
         }
         Operation::Connect { domain } => {
-            ensure!(canonical(&domain), "invalid authority");
+            ensure!(canonical(&domain), "invalid controller address");
             tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()
@@ -196,7 +196,7 @@ impl Status {
     }
 }
 
-// The socket is created by this process in its private, freshly allocated session directory.
+// This process creates a private socket for each session.
 pub(super) async fn report(socket: PathBuf, network: Id, node: Id) {
     loop {
         let result = tokio::time::timeout(Duration::from_secs(2), async {

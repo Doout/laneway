@@ -198,7 +198,7 @@ function EnrollmentForm({ userId }: { userId?: string }) {
       if (typeof result.enrollment_token !== 'string' || result.enrollment_token.length === 0) throw new Error('The controller returned an invalid enrollment token.')
       if (mac && (!user || result.user_id !== user.user_id || result.enrollment_class !== 'remembered' ||
         result.expires_at_unix_seconds !== expires || result.enabled_capabilities !== undefined)) {
-        throw new Error('The issued invitation does not match this user and device.')
+        throw new Error('The controller returned different enrollment details. Discard this invitation.')
       }
       const issued: IssuedEnrollmentToken = seal ? await seal(result.enrollment_token, result.expires_at_unix_seconds) : {
         kind: 'command',
@@ -225,11 +225,11 @@ function EnrollmentForm({ userId }: { userId?: string }) {
           </select>
         </Field>
         {mac ? <>
-          <Field label="Mac pairing code" hint="Ask the person to choose Copy Pairing Code in the Laneway menu on their Mac.">
+          <Field label="Mac pairing code" hint="Ask the user to select Copy pairing code in the Laneway menu.">
             <input value={pairingCode} onChange={event => setPairingCode(event.target.value)} maxLength={100}
               autoComplete="off" spellCheck={false} placeholder="mac1.…" disabled={pending} />
           </Field>
-          <Field label="Verification characters" hint="Call the person to confirm their identity and read the characters from their Mac. This device will inherit their current access.">
+          <Field label="Check code" hint="Call the user and ask them to read the 12 characters on their Mac. The Mac will get the same access as their other devices.">
             <input value={verification} onChange={event => setVerification(event.target.value)}
               maxLength={12} autoComplete="off" spellCheck={false} disabled={pending} />
           </Field>
@@ -269,10 +269,10 @@ export function TokenPage({ user = false, userId }: { user?: boolean; userId?: s
     }
     return <div className="node-token-workspace">
       <PageHeader title="Invite this Mac" />
-      <Callout>Send this link privately. Only the Mac that supplied the pairing code can open it. It expires in 15 minutes and works once.</Callout>
+      <Callout>Send this link privately to the user. It works once on the paired Mac and expires 15 minutes after issue.</Callout>
       <TokenBox label="Encrypted invitation" value={token.token}><Button onClick={() => void copy()}><Clipboard size={15} />Copy invitation</Button></TokenBox>
       {copyStatus && <p role="status">{copyStatus}</p>}
-      <Section title="Verify together"><p>Confirm these characters by phone or in person before joining.</p><strong>{token.fingerprint}</strong></Section>
+      <Section title="Confirm the invitation"><p>Read this second code to the user by phone or in person. Ask them to cancel if it differs.</p><strong>{token.fingerprint}</strong></Section>
       <Button to="/users" variant="primary">Done</Button>
     </div>
   }
