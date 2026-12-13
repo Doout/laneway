@@ -19,14 +19,11 @@ file manager or SSH client.
    site your administrator shared. **Connected** means Laneway has a working
    network path and a valid policy. It cannot tell you whether the site is up.
 
-Click the address next to **This Mac** to copy it. Open **Connection details**
-to see the network and device IDs, assigned addresses, selected routes and
-expiry dates. The path distinguishes direct traffic, QUIC relay and
-TCP fallback. If the daemon stops reporting, these details disappear.
-
-Open **Private services** and search by name, address or port. Click an
-address to copy it. For an SMB file share, open Finder, press Command-K
-and enter `smb://` followed by the address.
+The switch next to your network name connects or disconnects this Mac.
+When connected, click a service to see its ports and addresses. Use the
+magnifying glass to search by name, address or port. Click an address to
+copy it. For an SMB share, open Finder, press Command-K and enter
+`smb://` followed by the address.
 
 The list shows named services your administrator has shared with this Mac
 on enrolled devices. It excludes subnet ranges and access granted only by
@@ -34,14 +31,20 @@ firewall rules. Laneway uses the Mac's device certificate to refresh the
 list while it's open. Each result lasts at most 30 seconds. Disconnecting
 or a failed refresh clears the list. Your Mac's DNS settings stay the same.
 
-For help, open **Support summary**. Check the text before copying it.
+Open **More** to copy this Mac's address or change settings. **Connection
+details** shows network and device IDs, assigned addresses, selected routes,
+expiry dates and the path your traffic takes. These details disappear when
+Laneway stops receiving updates from the network service.
+
+For help, open **More** and choose **Support summary**. Check the text before copying it.
 The summary includes the version, path, route count and certificate renewal
 status. Addresses, network and device IDs, route prefixes and secrets stay
 out of the summary. Nothing is sent automatically.
 
 To switch networks, disconnect, click the network name and choose another one.
-Use Settings to add a network or open Laneway at login. The app starts disconnected. It tries to
-restore a lost connection while the session is active.
+To join another network, disconnect and choose **Add network**. Laneway
+starts disconnected, even if you turn on **Open at login**. During an
+active session, it tries to restore a lost connection.
 
 After sleep, the menu clears the connection details. It waits for a new
 report from the runtime before showing **Connected** again. Reports expire
@@ -49,7 +52,7 @@ after four seconds or when the policy, certificate or session expires,
 whichever comes first. Install the app and runtime from the same package.
 An older runtime may omit the report time and leave the menu waiting.
 
-Turn on **Connection alerts** in Settings to get a local notification if a
+Turn on **Connection alerts** under **More** to get a local notification if a
 connection ends unexpectedly, cleanup fails or reconnection takes more
 than ten seconds. After a prolonged interruption, Laneway also tells you
 when the connection returns. Alerts omit network names and addresses.

@@ -4,34 +4,41 @@ struct PairingPanel: View {
   @ObservedObject var model: Connection
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var step: Int { model.invitation != nil ? 3 : model.copied ? 2 : 1 }
+  private var title: String {
+    if model.invitation != nil { return "Check the invitation" }
+    return model.copied ? "Pairing code copied" : "Add this Mac"
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 15) {
-      HStack(spacing: 5) {
-        ForEach(1...3, id: \.self) { index in
-          Capsule().fill(index <= step ? Color.accentColor : Color.secondary.opacity(0.2))
-            .frame(height: 3)
+    VStack(alignment: .leading, spacing: 14) {
+      HStack(spacing: 10) {
+        BrandMark()
+        VStack(alignment: .leading, spacing: 2) {
+          Text(title).font(.system(size: 14, weight: .semibold))
+          Text("Laneway · Step \(step) of 3").font(.system(size: 12)).foregroundStyle(.secondary)
         }
-      }.accessibilityElement(children: .ignore).accessibilityLabel("Step \(step) of 3")
+      }
+      Divider()
       if let invitation = model.invitation {
         confirm(invitation)
       } else if model.copied {
-        title("Pairing code copied")
-        hint("Paste it into a message to your administrator. Then call them and read this check code aloud.")
+        hint("Send the copied code to your administrator. Call them and read this check code aloud.")
         code(model.pairing.verification)
-        hint("When your invitation arrives, open the link or paste it here.")
-        primary("Paste invitation", paste)
-        Button("Copy pairing code again", action: model.copyCode).buttonStyle(.link)
+        HStack {
+          Button("Copy again", action: model.copyCode).buttonStyle(.link)
+            .accessibilityLabel("Copy pairing code again")
+          Spacer()
+          Button("Paste invitation", action: paste).buttonStyle(PrimaryButton())
+        }
       } else {
-        title("Add this Mac")
-        hint("Your administrator needs a pairing code to invite this Mac. Keep Laneway open until you join.")
-        primary("Copy pairing code", model.copyCode)
+        hint("Send your administrator a pairing code. Keep Laneway open until you get an invitation.")
+        Button(action: model.copyCode) { Text("Copy pairing code").frame(maxWidth: .infinity) }
+          .buttonStyle(PrimaryButton())
       }
       if model.invitation == nil && !model.networks.isEmpty {
         Button("Back to networks", action: model.resetPairing).buttonStyle(.link)
       }
     }
-    .padding(20)
     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: step)
   }
 
@@ -40,45 +47,35 @@ struct PairingPanel: View {
   }
 
   @ViewBuilder private func confirm(_ invitation: Pairing.Invitation) -> some View {
-    title("Check the invitation")
     Text(invitation.domain).font(.headline).textSelection(.enabled)
       .fixedSize(horizontal: false, vertical: true)
-    hint("Ask your administrator to read the second code over the phone. Cancel if the network or code is different.")
+    hint("Call your administrator to check the network address and this second code. Cancel if either differs.")
     code(invitation.fingerprint)
     Toggle("The network and code match", isOn: Binding(
       get: { model.confirmedFingerprint == invitation.fingerprint },
       set: { model.confirmedFingerprint = $0 ? invitation.fingerprint : nil }
     )).toggleStyle(.checkbox)
     hint("macOS will ask for permission to connect.")
-    TimelineView(.periodic(from: .now, by: 1)) { context in
-      if context.date >= invitation.expiry {
-        hint("This invitation expired. Ask for a new one.")
-      } else {
-        primary("Join network", model.join)
-          .disabled(model.confirmedFingerprint != invitation.fingerprint)
+    HStack {
+      Button("Cancel", action: model.resetPairing).buttonStyle(.plain)
+      Spacer()
+      TimelineView(.periodic(from: .now, by: 1)) { context in
+        if context.date >= invitation.expiry {
+          hint("Invitation expired. Ask for a new one.")
+        } else {
+          Button("Join network", action: model.join).buttonStyle(PrimaryButton())
+            .disabled(model.confirmedFingerprint != invitation.fingerprint)
+        }
       }
     }
-    Button("Cancel", action: model.resetPairing).buttonStyle(.link)
-  }
-
-  private func title(_ text: String) -> some View {
-    Text(text).font(.system(size: 21, weight: .semibold))
   }
 
   private func code(_ value: String) -> some View {
     let groups = stride(from: 0, to: value.count, by: 4).map { String(value.dropFirst($0).prefix(4)) }
-    return HStack(spacing: 8) {
-      ForEach(groups.indices, id: \.self) { i in
-        Text(groups[i]).font(.system(size: 20, weight: .medium, design: .monospaced))
-          .tracking(1).frame(maxWidth: .infinity).padding(.vertical, 10)
-          .background(.secondary.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
-      }
-    }.accessibilityElement(children: .ignore)
+    return Text(groups.joined(separator: "   "))
+      .font(.system(size: 17, weight: .medium, design: .monospaced)).tracking(0.8)
+      .frame(maxWidth: .infinity, minHeight: 40)
+      .background(.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
       .accessibilityLabel(value.map(String.init).joined(separator: " "))
-  }
-
-  private func primary(_ title: String, _ action: @escaping () -> Void) -> some View {
-    Button(action: action) { Text(title).frame(maxWidth: .infinity) }
-      .buttonStyle(PrimaryButton())
   }
 }

@@ -2,42 +2,39 @@ import SwiftUI
 
 struct PrivateServices: View {
   @ObservedObject var model: Connection
+  let visible: Bool
+  @FocusState private var searchFocused: Bool
   @ViewState private var directory: ServiceDirectory?
   @ViewState private var failed = false
   @ViewState private var search = ""
   @ViewState private var revision = 0
+  @ViewState private var searching = false
+  @ViewState private var selected: String?
 
   var body: some View {
-    VStack(spacing: 0) {
-      HStack(spacing: 8) {
-        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-        TextField("Search by name, address or port", text: $search).textFieldStyle(.plain)
-        if !search.isEmpty {
-          Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
-            .buttonStyle(.plain).accessibilityLabel("Clear search")
-        }
-        Button(action: refresh) { Image(systemName: "arrow.clockwise").frame(width: 24, height: 24) }
-          .buttonStyle(.plain).help("Refresh services").accessibilityLabel("Refresh services")
-          .disabled(directory == nil && !failed)
-      }
-      .padding(.horizontal, 18).padding(.vertical, 9)
-      Divider()
-      Group {
-        if failed {
-          VStack(spacing: 12) {
-            Text("Could not load services").font(.headline)
-            hint("Check your connection and try again.")
-            Button("Try again", action: refresh)
-          }
-        } else if let directory, directory.current(for: model.heartbeat) {
-          results(directory)
+    VStack(alignment: .leading, spacing: 3) {
+      if failed {
+        HStack {
+          hint("Could not load services.")
+          Spacer()
+          Button("Retry", action: refresh)
+        }.frame(minHeight: 34)
+      } else if let directory, directory.current(for: model.heartbeat) {
+        if directory.services.isEmpty {
+          hint("No services shared with this Mac yet.").padding(.vertical, 7)
         } else {
-          ProgressView("Checking access…").controlSize(.small)
+          results(directory)
         }
+      } else {
+        HStack(spacing: 8) {
+          ProgressView().controlSize(.small)
+          hint("Checking access…")
+        }.frame(minHeight: 34)
       }
-      .frame(maxWidth: .infinity, minHeight: 264, maxHeight: 264)
     }
-    .task(id: revision) { await load() }
+    .padding(.vertical, 8)
+    .task(id: revision) { if visible { await load() } }
+    .onChange(of: search) { selected = nil }
   }
 
   private func refresh() {
@@ -54,6 +51,7 @@ struct PrivateServices: View {
         let result = try JSONDecoder().decode(ServiceDirectory.self, from: bytes)
         guard !Task.isCancelled, model.selected == profile else { return }
         guard result.current(for: model.heartbeat) else { throw DirectoryError.stale }
+        if let selected, !result.services.contains(where: { $0.id == selected }) { self.selected = nil }
         directory = result
         // Refresh while this view is open. Heartbeats also recheck the expiry during a slow fetch.
         let delay = Double(result.expires) - Date.now.timeIntervalSince1970 - 4
@@ -71,50 +69,70 @@ struct PrivateServices: View {
 
   @ViewBuilder private func results(_ directory: ServiceDirectory) -> some View {
     let matches = directory.matching(search)
-    if directory.services.isEmpty {
-      VStack(spacing: 8) {
-        Text("No services shared yet").font(.headline)
-        hint("Ask your administrator to share a service with this Mac.")
-      }.multilineTextAlignment(.center).padding(24)
-    } else if matches.isEmpty {
-      VStack(spacing: 8) {
-        Text("No matching services").font(.headline)
-        Button("Clear search") { search = "" }.buttonStyle(.link)
+    HStack(spacing: 8) {
+      if searching {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        TextField("Name, address or port", text: $search).textFieldStyle(.plain)
+          .focused($searchFocused).onAppear { searchFocused = true }
+          .onSubmit { if matches.count == 1 { selected = matches.first?.id } }
+        Button(action: refresh) { Image(systemName: "arrow.clockwise") }
+          .buttonStyle(.plain).help("Refresh services").accessibilityLabel("Refresh services")
+        Button {
+          search = ""
+          searching = false
+        } label: {
+          Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+        }.buttonStyle(.plain).accessibilityLabel("Close search")
+      } else {
+        Text(directory.services.count == 1 ? "1 service" : "\(directory.services.count) services")
+          .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+        Spacer()
+        Button { searching = true } label: {
+          Image(systemName: "magnifyingglass").foregroundStyle(.secondary).frame(width: 22, height: 22)
+        }.buttonStyle(.plain).help("Search services").accessibilityLabel("Search services")
       }
-    } else {
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          ForEach(matches) { item in
-            VStack(alignment: .leading, spacing: 6) {
-              Text(item.name).font(.headline).fixedSize(horizontal: false, vertical: true)
-              ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) {
-                  access(item)
-                  Spacer(minLength: 8)
-                  addresses(item, in: directory)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                  access(item)
-                  addresses(item, in: directory)
-                }
-              }
-            }.padding(.vertical, 12)
-            Divider()
-          }
-        }.padding(.horizontal, 18)
+    }.frame(height: 24)
+
+    let count = min(directory.services.count, 6)
+    let expanded = matches.first { $0.id == selected }
+    let extra = expanded.map { 28 + 23 * $0.addresses.count } ?? 0
+    ScrollView {
+      if matches.isEmpty {
+        hint("No matching services").padding(.vertical, 6)
+      } else {
+        rows(matches, in: directory).padding(.horizontal, 8)
       }
     }
+    .frame(height: CGFloat(count * 28 + extra))
+    .padding(.horizontal, -8)
+    .scrollBounceBehavior(.basedOnSize)
   }
 
-  private func access(_ item: ServiceDirectory.Service) -> some View {
-    Text(item.access).font(.system(size: 12)).foregroundStyle(.primary.opacity(0.74))
-      .fixedSize(horizontal: false, vertical: true)
-  }
-
-  private func addresses(_ item: ServiceDirectory.Service, in directory: ServiceDirectory) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ForEach(item.addresses, id: \.self) { value in
-        CopyValue(text: value) { directory.current(for: model.heartbeat) }
+  private func rows(_ services: [ServiceDirectory.Service], in directory: ServiceDirectory) -> some View {
+    LazyVStack(alignment: .leading, spacing: 0) {
+      ForEach(services) { service in
+        let expanded = selected == service.id
+        Button { selected = expanded ? nil : service.id } label: {
+          HStack {
+            Text(service.name).lineLimit(expanded ? nil : 1).truncationMode(.middle)
+              .fontWeight(expanded ? .semibold : .regular)
+              .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+              .font(.caption.bold()).foregroundStyle(.secondary)
+          }.frame(minHeight: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle()).help(service.name)
+        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+        if expanded {
+          VStack(alignment: .leading, spacing: 7) {
+            Text(service.access).font(.system(size: 12)).foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
+            ForEach(service.addresses, id: \.self) { value in
+              CopyValue(text: value) { directory.current(for: model.heartbeat) }
+            }
+          }.padding(.bottom, 10)
+        }
       }
     }
   }

@@ -4,192 +4,222 @@ import SwiftUI
 typealias ViewState<Value> = SwiftUI.State<Value>
 
 struct MenuPanel: View {
-  private static let mark = Bundle.main.url(forResource: "LanewayMark", withExtension: "icns")
-    .flatMap { NSImage(contentsOf: $0) }
-
   enum Page: String {
     case home = "Laneway"
-    case services = "Private services"
+    case more = "More"
     case details = "Connection details"
     case support = "Support summary"
   }
 
   @ObservedObject var model: Connection
   @ViewState var page = Page.home
+  @ViewState private var visible = false
+
   private var pairing: Bool { model.pairingVisible && model.phase == .idle }
-  private var current: Page { model.heartbeat == nil ? .home : page }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 9) {
-        if current == .home {
-          if let mark = Self.mark {
-            Image(nsImage: mark).resizable().frame(width: 23, height: 23).accessibilityHidden(true)
-          }
-        } else {
-          Button { page = .home } label: {
-            Image(systemName: "chevron.left").frame(width: 23, height: 23)
-          }
-          .buttonStyle(.plain).accessibilityLabel("Back to connection")
-          .keyboardShortcut(.cancelAction)
-        }
-        Text(current.rawValue).font(.system(size: 15, weight: .semibold))
-        Spacer()
-        settings
-      }
-      .padding(.horizontal, 18).frame(height: 52)
-      Divider()
       if !model.ready {
         if model.message == nil {
-          ProgressView("Loading networks…").controlSize(.small).padding(20)
+          ProgressView("Loading networks…").controlSize(.small).padding(.vertical, 12)
         } else {
           Button("Try again") {
             model.message = nil
             Task { await model.load() }
-          }.padding(18)
+          }
+          .padding(.vertical, 8)
         }
-      } else if pairing {
+      } else if pairing && page == .home {
         PairingPanel(model: model)
-      } else if current == .services {
-        PrivateServices(model: model)
-      } else if current == .details, let report = model.heartbeat {
-        ConnectionDetails(report: report)
-      } else if current == .support, let report = model.heartbeat {
-        SupportSummary(report: report)
-      } else {
+        Divider().padding(.top, 15).padding(.bottom, 4)
+        destination(.more)
+      } else if page == .home {
         home
+      } else {
+        secondaryPage
       }
       if let message = model.message {
-        Divider()
+        Divider().padding(.vertical, 12)
         Label {
-          Text(message).fixedSize(horizontal: false, vertical: true)
+          hint(message)
         } icon: {
           Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
-        .padding(18)
+      }
+      if page == .home {
+        Divider().padding(.vertical, 4)
+        row("Quit Laneway", action: { NSApp.terminate(nil) }) {
+          Text("⌘Q").foregroundStyle(.secondary)
+        }.keyboardShortcut("q")
       }
     }
-    .frame(width: 356, alignment: .leading)
-    .background(Color(nsColor: .controlBackgroundColor))
+    .padding(.horizontal, 18).padding(.top, 17).padding(.bottom, 10)
+    .frame(width: 312, alignment: .leading)
     .onChange(of: model.phase) { _, phase in
       if phase != .active { page = .home }
     }
+    .onChange(of: model.invitation?.fingerprint) { page = .home }
+    .onReceive(NotificationCenter.default.publisher(for: NSPopover.willShowNotification)) { _ in
+      visible = true
+    }
     .onReceive(NotificationCenter.default.publisher(for: NSPopover.didCloseNotification)) { _ in
+      visible = false
       page = .home
     }
   }
 
-  private var settings: some View {
-    Menu {
-      Toggle("Open at login", isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() }))
-      Toggle("Connection alerts", isOn: Binding(get: { model.alerts }, set: model.setAlerts))
-        .disabled(model.requestingAlerts)
-      if !model.networks.isEmpty && !pairing {
-        Divider()
-        Button("Add network…") {
-          model.message = nil
-          model.pairingVisible = true
-        }.disabled(model.phase != .idle || !model.ready)
-        Button("Forget network…", role: .destructive, action: model.forget)
-          .disabled(model.phase != .idle || !model.ready)
-      }
-      Divider()
-      Button("Quit Laneway") { NSApp.terminate(nil) }.keyboardShortcut("q")
-    } label: {
-      Image(systemName: "gearshape").font(.system(size: 16)).frame(width: 24, height: 24)
-    }
-    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-    .help("Settings").accessibilityLabel("Settings")
-  }
-
   @ViewBuilder private var home: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 9) {
-        switch model.phase {
-        case .active, .idle:
-          Circle().fill(model.phase == .active ? Color.green : Color.secondary)
-            .frame(width: 9, height: 9)
-            .background(Circle().fill(model.phase == .active ? Color.green.opacity(0.15) : Color.secondary.opacity(0.12)).padding(-4))
-            .padding(4).accessibilityHidden(true)
-        default:
-          ProgressView().controlSize(.small)
-        }
-        Text(model.phase.rawValue).font(.system(size: 21, weight: .semibold))
-        Spacer(minLength: 0)
-        switch model.phase {
-        case .idle:
-          Button("Connect", action: model.connect)
-            .buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
-        case .active, .recovering:
-          Button("Disconnect", action: model.stop).controlSize(.large)
-        case .starting:
-          Button("Cancel", action: model.stop).controlSize(.large)
-        case .joining, .stopping:
-          EmptyView()
-        }
+    HStack(spacing: 10) {
+      BrandMark()
+      VStack(alignment: .leading, spacing: 2) {
+        if model.phase == .idle && model.networks.count > 1 {
+          Menu {
+            Picker("Network", selection: $model.selected) {
+              ForEach(model.networks, id: \.self) { Text($0).tag($0) }
+            }.pickerStyle(.inline)
+          } label: {
+            HStack(spacing: 4) {
+              domain
+              Image(systemName: "chevron.down").font(.caption.bold())
+            }
+          }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel("Choose network").accessibilityValue(model.selected)
+        } else if model.phase == .joining {
+          Text("Laneway").font(.headline)
+        } else { domain }
+        Text(model.phase.rawValue).font(.system(size: 12)).foregroundStyle(.secondary)
       }
-      .frame(minHeight: 34)
+      Spacer(minLength: 0)
       switch model.phase {
-      case .joining: hint("Checking your invitation…")
-      case .starting: hint("Approve the network request when macOS asks.")
-      case .recovering: hint("Checking your connection. If this continues, check Wi-Fi or disconnect and try again.")
-      case .stopping: hint("Removing private routes…")
-      default: EmptyView()
+      case .active, .idle:
+        Toggle("Connect", isOn: Binding(
+          get: { model.phase == .active },
+          set: { if $0 { model.connect() } else { model.stop() } }
+        ))
+        .toggleStyle(ConnectionSwitch())
+        .accessibilityLabel("Connect to " + model.selected)
+        .help(model.phase == .active ? "Disconnect" : "Connect")
+      case .starting, .recovering:
+        Button(model.phase == .starting ? "Cancel" : "Disconnect", action: model.stop)
+      case .joining, .stopping:
+        ProgressView().controlSize(.small)
       }
     }
-    .padding(.horizontal, 18).padding(.vertical, 18)
+    .padding(.bottom, 15)
     Divider()
-    VStack(spacing: 0) {
-      if model.phase != .joining {
-        MenuRow(symbol: "network", title: "Network") {
-          if model.phase == .idle && model.networks.count > 1 {
-            Menu {
-              Picker("Network", selection: $model.selected) {
-                ForEach(model.networks, id: \.self) { Text($0).tag($0) }
-              }.pickerStyle(.inline)
-            } label: {
-              HStack(spacing: 5) {
-                domain
-                Image(systemName: "chevron.up.chevron.down").font(.caption.bold())
-              }
-            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
-              .accessibilityLabel("Choose network").accessibilityValue(model.selected)
-          } else { domain }
-        }
-      }
-      if let report = model.heartbeat {
-        if let address = report.addresses?.first {
-          MenuRow(symbol: "laptopcomputer", title: "This Mac") {
-            CopyValue(text: address)
-          }
-        }
-        Divider().padding(.vertical, 5)
-        destination(.services, symbol: "square.grid.2x2")
-        destination(.details, symbol: "info.circle")
-        destination(.support, symbol: "lifepreserver")
-      } else if model.phase == .idle && model.message == nil {
-        hint("Only private network traffic goes through Laneway.")
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.horizontal, 18).padding(.top, 5).padding(.bottom, 9)
-      }
-    }.padding(.vertical, 7)
+    switch model.phase {
+    case .active:
+      PrivateServices(model: model, visible: visible).id(visible)
+    case .idle:
+      row("Add network…", action: {
+        model.message = nil
+        model.pairingVisible = true
+      }) { EmptyView() }.padding(.vertical, 4)
+    case .starting: hint("Approve the network request when macOS asks.").padding(.vertical, 12)
+    case .recovering: hint("Checking the connection. If this continues, check Wi-Fi or try connecting again.").padding(.vertical, 12)
+    case .joining: hint("Checking your invitation…").padding(.vertical, 12)
+    case .stopping: hint("Removing private routes…").padding(.vertical, 12)
+    }
+    Divider().padding(.bottom, 4)
+    destination(.more)
   }
 
   private var domain: some View {
-    Text(model.selected).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true).foregroundStyle(.primary.opacity(0.74))
+    Text(model.selected).font(.system(size: 14, weight: .semibold))
+      .lineLimit(1).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
       .help(model.selected)
   }
 
-  private func destination(_ target: Page, symbol: String) -> some View {
-    Button { page = target } label: {
-      MenuRow(symbol: symbol, title: target.rawValue) {
-        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+  @ViewBuilder private var secondaryPage: some View {
+    Button { page = page == .more ? .home : .more } label: {
+      HStack(spacing: 8) {
+        Image(systemName: "chevron.left").font(.body.bold())
+        Text(page.rawValue).font(.system(size: 14, weight: .semibold))
+      }.frame(minHeight: 24)
+    }.buttonStyle(.plain).accessibilityLabel("Back").keyboardShortcut(.cancelAction)
+    Divider().padding(.top, 12)
+    if page == .details, let report = model.heartbeat {
+      ConnectionDetails(report: report)
+    } else if page == .support, let report = model.heartbeat {
+      SupportSummary(report: report)
+    } else {
+      if let report = model.heartbeat {
+        if let address = report.addresses?.first {
+          HStack {
+            Text("This Mac")
+            Spacer()
+            CopyValue(text: address)
+          }.padding(.top, 12).padding(.bottom, 6)
+        }
+        destination(.details)
+        destination(.support)
+        Divider().padding(.vertical, 8)
       }
+      VStack(spacing: 0) {
+        Toggle(isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() })) {
+          Text("Open at login").frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(minHeight: 30)
+        Toggle(isOn: Binding(get: { model.alerts }, set: model.setAlerts)) {
+          Text("Connection alerts").frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(minHeight: 30).disabled(model.requestingAlerts)
+      }.toggleStyle(.switch).controlSize(.small).padding(.vertical, 6)
+      if model.phase == .idle && !pairing {
+        Divider().padding(.vertical, 6)
+        row("Forget network…", action: model.forget) { EmptyView() }
+      }
+    }
+  }
+
+  private func destination(_ target: Page) -> some View {
+    row(target.rawValue, action: { page = target }) {
+      Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+    }
+  }
+
+  private func row<T: View>(_ title: String, action: @escaping () -> Void, @ViewBuilder trailing: () -> T) -> some View {
+    Button(action: action) {
+      HStack {
+        Text(title)
+        Spacer()
+        trailing()
+      }.frame(minHeight: 29).contentShape(Rectangle())
     }.buttonStyle(RowStyle())
   }
 }
 
-private struct RowStyle: ButtonStyle {
+private struct ConnectionSwitch: ToggleStyle {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func makeBody(configuration: Configuration) -> some View {
+    Button { configuration.isOn.toggle() } label: {
+      Capsule()
+        .fill(configuration.isOn ? Color(red: 0, green: 0.61, blue: 0.54) : Color.secondary.opacity(0.32))
+        .frame(width: 38, height: 22)
+        .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+          Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.16), radius: 1, y: 1)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isOn)
+        .frame(height: 32).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityRepresentation {
+      Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+    }
+  }
+}
+
+struct BrandMark: View {
+  private static let mark = Bundle.main.url(forResource: "LanewayMark", withExtension: "icns")
+    .flatMap { NSImage(contentsOf: $0) }
+
+  var body: some View {
+    if let mark = Self.mark {
+      Image(nsImage: mark).resizable().frame(width: 32, height: 32).accessibilityHidden(true)
+    }
+  }
+}
+
+struct RowStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     HoverRow(label: configuration.label, pressed: configuration.isPressed)
   }
@@ -200,32 +230,15 @@ private struct RowStyle: ButtonStyle {
     var body: some View {
       label.background(
         RoundedRectangle(cornerRadius: 7)
-          .fill(.primary.opacity(pressed ? 0.12 : hover ? 0.06 : 0)).padding(.horizontal, 8)
+          .fill(.primary.opacity(pressed ? 0.12 : hover ? 0.06 : 0)).padding(.horizontal, -8)
       )
       .onHover { hover = $0 }
     }
   }
 }
 
-private struct MenuRow<Trailing: View>: View {
-  let symbol: String
-  let title: String
-  @ViewBuilder let trailing: () -> Trailing
-
-  var body: some View {
-    HStack(spacing: 10) {
-      Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(.secondary)
-        .frame(width: 18).accessibilityHidden(true)
-      Text(title).fixedSize()
-      Spacer(minLength: 0)
-      trailing()
-    }
-    .padding(.horizontal, 18).frame(minHeight: 37).contentShape(Rectangle())
-  }
-}
-
 func hint(_ text: String) -> some View {
-  Text(text).foregroundStyle(.primary.opacity(0.74)).lineSpacing(2)
+  Text(text).font(.system(size: 13)).foregroundStyle(.primary.opacity(0.74)).lineSpacing(2)
     .fixedSize(horizontal: false, vertical: true)
 }
 
@@ -240,7 +253,7 @@ struct CopyValue: View {
       if NSPasteboard.general.setString(text, forType: .string) { copied = text }
     } label: {
       HStack(spacing: 7) {
-        Text(text).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+        Text(text).font(.system(size: 12, design: .monospaced)).fixedSize(horizontal: false, vertical: true)
         Image(systemName: copied == text ? "checkmark" : "doc.on.doc").frame(width: 14)
       }.foregroundStyle(.primary.opacity(0.74))
     }
@@ -260,11 +273,11 @@ struct PrimaryButton: ButtonStyle {
     configuration.label
       .font(.system(size: 13, weight: .medium))
       .foregroundStyle(enabled ? Color.white : .secondary)
-      .padding(.horizontal, 15).frame(minHeight: 31)
+      .padding(.horizontal, 15).frame(minHeight: 32)
       .background(
-        Capsule().fill(enabled ? Color(red: 0.01, green: 0.39, blue: 0.82) : .secondary.opacity(0.10))
+        RoundedRectangle(cornerRadius: 8).fill(enabled ? Color(red: 0.01, green: 0.39, blue: 0.82) : .secondary.opacity(0.10))
       )
       .opacity(configuration.isPressed ? 0.8 : 1)
-      .contentShape(Capsule())
+      .contentShape(Rectangle())
   }
 }

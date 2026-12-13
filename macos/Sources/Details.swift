@@ -24,7 +24,7 @@ struct ConnectionDetails: View {
         }
         Text("Selected routes (\(report.routes ?? 0))").font(.headline)
         addressesView(report.prefixes ?? [])
-      }.padding(18)
+      }.padding(.vertical, 14)
     }
     .frame(height: 406)
   }
@@ -75,6 +75,6 @@ struct SupportSummary: View {
       } label: {
         Text(copied == report.supportSummary ? "Summary copied" : "Copy summary").frame(maxWidth: .infinity)
       }.buttonStyle(PrimaryButton())
-    }.padding(18)
+    }.padding(.vertical, 14)
   }
 }
