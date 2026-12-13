@@ -5,22 +5,40 @@ use laneway_protocol::{
     tenants::{Deployment, Manifest},
 };
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeSet, ffi::OsString, fs::File, io::Read, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsString,
+    fs::File,
+    io::Read,
+    path::Path,
+};
 use tokio::{sync::watch, task::JoinSet};
 use x509_parser::prelude::*;
 
 pub fn start(mut args: impl Iterator<Item = OsString>) -> Result<()> {
-    const USAGE: &str = "usage: laneway-controller serve-tenants MANIFEST.json";
+    const USAGE: &str =
+        "usage: laneway-controller serve-tenants MANIFEST.json [--console-for HOST DIRECTORY]...";
     let path = args.next().context(USAGE)?;
-    ensure!(args.next().is_none(), "{USAGE}");
+
     let mut bytes = Vec::new();
     File::open(path)?.take(262_145).read_to_end(&mut bytes)?;
     ensure!(bytes.len() <= 262_144, "tenant manifest exceeds 256 KiB");
     let manifest: Manifest = serde_json::from_slice(&bytes).context("decode tenant manifest")?;
-    let cells = validated_entries(&manifest)?
+    let entries = validated_entries(&manifest)?;
+    let hosts = entries
+        .iter()
+        .map(|(host, _)| host.as_str())
+        .filter(|host| *host != manifest.domain)
+        .collect();
+    let mut consoles = console_overrides(args, &hosts)?;
+    let cells = entries
         .into_iter()
         .map(|(host, cell)| {
-            prepare(arguments(cell).into_iter(), Some(&host))
+            let mut flags = arguments(cell);
+            if let Some(dir) = consoles.remove(&host) {
+                flags.extend(["--console-dir".into(), dir]);
+            }
+            prepare(flags.into_iter(), Some(&host))
                 .with_context(|| format!("prepare controller for {host}"))
                 .map(|serving| (host, serving))
         })
@@ -170,4 +188,58 @@ async fn run(cells: Vec<(String, Serving)>) -> Result<()> {
         }
     }
     result
+}
+
+fn console_overrides(
+    mut args: impl Iterator<Item = OsString>,
+    hosts: &BTreeSet<&str>,
+) -> Result<BTreeMap<String, OsString>> {
+    let mut consoles = BTreeMap::new();
+    while let Some(flag) = args.next() {
+        ensure!(
+            flag == "--console-for",
+            "expected --console-for HOST DIRECTORY"
+        );
+        let host = args
+            .next()
+            .and_then(|v| v.into_string().ok())
+            .context("missing console hostname")?;
+        ensure!(
+            hosts.contains(host.as_str()),
+            "unknown console tenant {host}"
+        );
+        let dir = args.next().context("missing console directory")?;
+        ensure!(
+            Path::new(&dir).is_absolute(),
+            "expected absolute console directory"
+        );
+        ensure!(
+            consoles.insert(host, dir).is_none(),
+            "duplicate console override"
+        );
+    }
+    Ok(consoles)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_explicit_tenants_receive_overrides() {
+        let hosts = BTreeSet::from(["one.test", "two.test"]);
+        let parse = |s: &str| console_overrides(s.split_whitespace().map(OsString::from), &hosts);
+        assert!(parse("").unwrap().is_empty());
+        let dirs = parse("--console-for one.test /preview").unwrap();
+        assert_eq!(dirs["one.test"], "/preview");
+        assert!(!dirs.contains_key("two.test"));
+        for invalid in [
+            "--console-for test /preview",
+            "--console-for one.test /a --console-for one.test /b",
+            "--console-for one.test",
+            "--console-for one.test relative",
+            "--other one.test /preview",
+        ] {
+            assert!(parse(invalid).is_err());
+        }
+    }
 }
