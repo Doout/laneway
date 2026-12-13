@@ -22,8 +22,8 @@
 }
 .network-workspace-page .network-workspace-tabs a[aria-current],
 .demo-node-directory .nodes-segments button.is-active {
-  color: var(--text);
-  box-shadow: inset 0 -2px var(--text);
+  color: var(--primary);
+  box-shadow: inset 0 -2px var(--primary);
   background: transparent;
 }
 .network-workspace-page .network-workspace-tabs em {
@@ -34,9 +34,8 @@
 }
 .network-directory > h2 { font-size: .87rem; margin: 0 0 10px; }
 .network-directory .table-wrap, .demo-node-directory .table-wrap {
-  border: 0;
-  border-radius: 0;
-  border-block: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 .network-directory th:first-child { width: 43%; }
 .network-directory th:nth-child(2) { width: 27%; }
@@ -144,9 +143,9 @@
 .node-token-workspace .section { padding-block: 16px; }
 .node-token-workspace .section pre { white-space: pre; overflow-x: auto; padding: 12px; border-left: 2px solid var(--border-strong); background: var(--surface-raised); }
 .node-token-workspace .section__header { margin-bottom: 8px; }
-.demo-node-directory .toolbar { padding-inline: 0; border: 0; }
+.demo-node-directory .toolbar { padding-inline: 0; border: 0; background: transparent; }
 .demo-node-directory .nodes-workspace { gap: 20px; }
-.demo-node-directory .node-inspector { border: 0; border-left: 1px solid var(--border); border-radius: 0; padding: 0 0 0 16px; }
+.demo-node-directory .node-inspector { padding: 14px; }
 .demo-node-directory .node-inspector__path { padding: 10px 0; background: transparent; border: 0; }
 .demo-node-directory .node-inspector__facts dd, .demo-node-directory .node-inspector__heading h2 { white-space: normal; overflow-wrap: anywhere; }
 .demo-node-directory .node-inspector__heading { display: flex; flex-wrap: wrap; }
@@ -183,7 +182,7 @@
 }
 .demo-node-directory .nodes-table-panel td { white-space: normal; overflow-wrap: anywhere; }
 .demo-node-directory .nodes-table-panel td .status { white-space: normal; }
-.demo-node-directory .nodes-table-panel th:last-child { width: 4.25rem; }
+.demo-node-directory .nodes-table-panel th:last-child { width: 5.5rem; }
 .demo-node-directory .nodes-row-select .entity-title__icon { border: 0; background: none; width: 19px; height: 26px; }
 .demo-node-directory .nodes-row-select strong { white-space: normal; overflow-wrap: anywhere; }
 .node-revoke .nodes-confirm-form { max-width: 40rem; padding-top: 14px; border-top: 1px solid var(--border); }

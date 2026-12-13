@@ -3,8 +3,9 @@ import { Activity, ArrowRight, CheckCircle2, Clock3, FileKey2, MonitorDot, Netwo
 import { Button, Callout, PageHeader } from '../../components/ui'
 import { useControlPlane } from '../../lib/control-plane'
 import { formatControllerAuditAction } from '../audit/AuditPage'
+import { InventorySummary } from '../overview/InventorySummary'
 import { OverviewSection } from '../overview/OverviewSection'
-import { ErrorMessage, SummaryStrip, auditActor, certificateState, nodeState, routeState, time } from './shared'
+import { ErrorMessage, auditActor, certificateState, nodeState, routeState, time } from './shared'
 
 export function OverviewPage() {
   const { inventory, inventoryPending, inventoryError, hasPermission } = useControlPlane()
@@ -38,14 +39,17 @@ export function OverviewPage() {
     {inventoryPending ? <p className="overview-loading" role="status">Refreshing inventory…</p> : null}
     {inventory && inventory.networks.length > 1 && !inventory.network ? <Callout>Select a network to view its inventory.</Callout> : null}
     {inventory ? <div className="overview-board">
-      {networkId ? <SummaryStrip label="Network inventory summary" items={[
-        { label: 'Current nodes', value: canReadNodes ? currentNodes.length : '—', detail: canReadNodes ? undefined : 'Not authorized' },
-        { label: 'Current routes', value: canReadRoutes ? currentRoutes.length : '—', detail: canReadRoutes ? undefined : 'Not authorized' },
-        { label: 'Enabled relays', value: canReadRelays ? enabledRelays.length : '—', detail: canReadRelays ? undefined : 'Not authorized' },
-        { label: 'Enabled rules', value: canReadRules ? enabledRules.length : '—', detail: canReadRules ? `${enabledRules.filter(rule => rule.action === 'accept').length} allow` : 'Not authorized' },
-      ]} /> : null}
-      <Activation />
-      {networkId && canReadNodes ? <FleetReports key={networkId} network={networkId} /> : null}
+      {networkId && <InventorySummary live
+        nodes={canReadNodes ? currentNodes.length : undefined}
+        routes={canReadRoutes ? currentRoutes.length : undefined}
+        relays={canReadRelays ? enabledRelays.length : undefined}
+        rules={canReadRules ? enabledRules.length : undefined}
+        allowed={canReadRules ? enabledRules.filter(rule => rule.action === 'accept').length : undefined}
+      />}
+      <div className="overview-tools">
+        <Activation />
+        {networkId && canReadNodes ? <FleetReports key={networkId} network={networkId} /> : null}
+      </div>
       <div className="overview-board__columns">
         <div className="overview-board__column">
           {canReadRoutes || canReadCertificates ? <OverviewSection id="overview-attention" title="Needs attention" count={attentionCount}>
