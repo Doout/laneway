@@ -31,7 +31,7 @@ struct MenuPanel: View {
         }
       } else if pairing && page == .home {
         PairingPanel(model: model)
-        Divider().padding(.top, 15).padding(.bottom, 4)
+        Divider().padding(.top, 10).padding(.bottom, 3)
         destination(.more)
       } else if page == .home {
         home
@@ -39,7 +39,7 @@ struct MenuPanel: View {
         secondaryPage
       }
       if let message = model.message {
-        Divider().padding(.vertical, 12)
+        Divider().padding(.vertical, 9)
         Label {
           hint(message)
         } icon: {
@@ -47,14 +47,14 @@ struct MenuPanel: View {
         }
       }
       if page == .home {
-        Divider().padding(.vertical, 4)
+        Divider().padding(.vertical, 3)
         row("Quit Laneway", action: { NSApp.terminate(nil) }) {
           Text("⌘Q").foregroundStyle(.secondary)
         }.keyboardShortcut("q")
       }
     }
-    .padding(.horizontal, 18).padding(.top, 17).padding(.bottom, 10)
-    .frame(width: 312, alignment: .leading)
+    .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
+    .frame(width: 296, alignment: .leading)
     .onChange(of: model.phase) { _, phase in
       if phase != .active { page = .home }
     }
@@ -105,7 +105,7 @@ struct MenuPanel: View {
         ProgressView().controlSize(.small)
       }
     }
-    .padding(.bottom, 15)
+    .padding(.bottom, 11)
     Divider()
     switch model.phase {
     case .active:

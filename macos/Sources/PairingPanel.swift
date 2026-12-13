@@ -10,7 +10,7 @@ struct PairingPanel: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
+    VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 10) {
         BrandMark()
         VStack(alignment: .leading, spacing: 2) {
@@ -31,7 +31,7 @@ struct PairingPanel: View {
           Button("Paste invitation", action: paste).buttonStyle(PrimaryButton())
         }
       } else {
-        hint("Send your administrator a pairing code. Keep Laneway open until you get an invitation.")
+        hint("Send a pairing code to your administrator. Keep Laneway open until they invite you.")
         Button(action: model.copyCode) { Text("Copy pairing code").frame(maxWidth: .infinity) }
           .buttonStyle(PrimaryButton())
       }
