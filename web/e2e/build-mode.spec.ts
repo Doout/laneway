@@ -176,16 +176,17 @@ test('compiled live artifact uses same-origin cookie transport and real permissi
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page).toHaveURL(/\/overview$/)
-  await expect(page.getByText('1 Network', { exact: true })).toBeVisible()
+  await expect(page.getByText('Controller inventory canary', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Signed in administrator')).toContainText('console-owner')
-  await page.getByRole('link', { name: 'Networks', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Networks', exact: true, level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'Devices', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible()
   const networkViews = page.getByRole('navigation', { name: 'Network workspace views' })
-  await networkViews.getByRole('link', { name: 'Nodes' }).click()
+  await expect(networkViews.getByRole('link', { name: 'List' })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByText('controller-node-canary', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('Network exit', { exact: true })).toBeVisible()
   await expect(networkViews.getByRole('link', { name: 'Connectivity' })).toHaveCount(0)
-  await networkViews.getByRole('link', { name: 'Networks', exact: true }).click()
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await page.getByRole('link', { name: /^Networks/ }).click()
   await page.getByRole('button', { name: 'Add Network' }).click()
   await expect(page.getByRole('heading', { name: 'Create Network' })).toBeVisible()
   await expect(page.getByLabel('IPv4 address pool')).toBeVisible()
@@ -211,16 +212,17 @@ test('compiled live artifact keeps multiple Networks in one workspace', async ({
   const requests = await mockManagementApi(page, [controllerNetwork, { ...controllerNetwork, network_id: '5'.repeat(32), name: 'Second controller canary' }])
 
   await signIn(page)
-  await expect(page.getByLabel('Selected network')).toHaveCount(0)
-  await page.getByRole('link', { name: 'Networks', exact: true }).click()
+  await expect(page.getByLabel('Select network')).toBeVisible()
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await page.getByRole('link', { name: /^Networks/ }).click()
   await expect(page.getByRole('heading', { name: '2 Networks' })).toBeVisible()
-  const networkViews = page.getByRole('navigation', { name: 'Network workspace views' })
-  await networkViews.getByRole('link', { name: 'Nodes' }).click()
+
+  await page.getByRole('link', { name: 'Devices', exact: true }).click()
   await expect(page.getByText('controller-node-canary', { exact: true }).first()).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Network', exact: true }).locator('option')).toHaveText([
     'All networks', 'Controller inventory canary', 'Second controller canary',
   ])
-  await expect(page.getByRole('link', { name: 'View', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('link', { name: /^View controller|^View ibmcloud/ })).toHaveCount(1)
   expect(requests.some((request) => request.path === '/v1/admin/audit/page?limit=250')).toBe(true)
   expect(requests.some((request) => request.path.includes(`/networks/${networkId}/audit`))).toBe(false)
   await expect(page.getByRole('note', { name: 'Demo data notice' })).toHaveCount(0)
@@ -243,7 +245,7 @@ test('compiled live audit keeps the event detail visible while the event stream 
   await mockManagementApi(page, [controllerNetwork], events)
 
   await signIn(page)
-  await page.getByRole('link', { name: 'Audit', exact: true }).click()
+  await page.getByRole('link', { name: 'Activity', exact: true }).click()
   await expect(page.locator('.audit-day > button')).toHaveCount(events.length)
   const stream = page.locator('.audit-stream-scroll')
   const inspector = page.getByLabel('Selected audit event detail')
@@ -273,8 +275,8 @@ test('compiled live detail pages contain long names and identifiers at every lay
   })
 
   await signIn(page)
-  await page.getByRole('link', { name: 'Networks', exact: true }).click()
-  await page.getByRole('navigation', { name: 'Network workspace views' }).getByRole('link', { name: 'Nodes' }).click()
+  await page.getByRole('link', { name: 'Devices', exact: true }).click()
+
   await page.getByLabel('Record visibility').selectOption('all')
 
   const compactName = page.locator('.node-history__row .entity-title strong')
@@ -286,8 +288,8 @@ test('compiled live detail pages contain long names and identifiers at every lay
     whiteSpace: getComputedStyle(element).whiteSpace,
   }))).toEqual({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })
 
-  await page.getByRole('link', { name: 'View', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Node detail', level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: /^View controller|^View ibmcloud/ }).click()
+  await expect(page.getByRole('heading', { name: 'Device details', level: 1 })).toBeVisible()
   await expect(page.getByRole('heading', { name: longName, level: 2 })).toBeVisible()
 
   for (const width of [1280, 768, 390]) {
@@ -312,7 +314,8 @@ test('compiled live artifact keeps the workspace usable on a compact viewport an
 
   await signIn(page)
   await expect(page).toHaveURL(/\/overview$/)
-  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Device status unavailable|devices? online/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Use dark theme' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 
@@ -320,10 +323,10 @@ test('compiled live artifact keeps the workspace usable on a compact viewport an
   await expect(page.getByRole('button', { name: 'Use light theme' })).toBeVisible()
   expect(await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, stored: window.localStorage.getItem('laneway-console-theme') }))).toEqual({ theme: 'dark', stored: 'dark' })
 
-  await page.getByRole('button', { name: 'Menu', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Navigation' }).getByRole('link', { name: 'Networks', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Networks', exact: true })).toBeVisible()
-  await page.getByRole('navigation', { name: 'Network workspace views' }).getByRole('link', { name: 'Nodes' }).click()
+
+  await page.getByRole('dialog', { name: 'Navigation' }).getByRole('link', { name: 'Devices', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Devices', exact: true })).toBeVisible()
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await page.getByRole('dialog', { name: 'Navigation' }).getByRole('link', { name: 'People' }).click()
@@ -365,7 +368,7 @@ test('compiled live Twingate inventory keeps resource details readable and keybo
   }))
 
   await signIn(page)
-  await page.getByRole('link', { name: 'Infrastructure', exact: true }).click()
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
   await page.getByRole('link', { name: /Twingate/ }).click()
   const bridge = page.getByRole('region', { name: 'Bridge access' })
   await expect(bridge.getByText('Worker unavailable', { exact: true })).toBeVisible()
@@ -379,7 +382,12 @@ test('compiled live Twingate inventory keeps resource details readable and keybo
   await page.evaluate(() => document.fonts.ready)
 
   for (const theme of ['light', 'dark']) {
-    if (theme === 'dark') await page.getByRole('button', { name: 'Use dark theme' }).click()
+    if (theme === 'dark') {
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.getByLabel('Signed in administrator').click()
+      await page.getByRole('button', { name: 'Use dark theme' }).click()
+      await page.keyboard.press('Escape')
+    }
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 })
@@ -473,7 +481,7 @@ test('compiled live Twingate provisions and displays access from the bridge work
   }))
 
   await signIn(page)
-  await page.getByRole('link', { name: 'Infrastructure', exact: true }).click()
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
   await page.getByRole('link', { name: /Twingate/ }).click()
   const bridge = page.getByRole('region', { name: 'Bridge access' })
   await bridge.getByRole('button', { name: 'Set up bridge' }).click()
@@ -526,8 +534,10 @@ test('a two-tab logout wins over a racing session rotation', async ({ context })
   await expect(rotatingTab.getByLabel('Signed in administrator')).toContainText('console-owner')
   await expect(logoutTab.getByLabel('Signed in administrator')).toContainText('console-owner')
 
+  await rotatingTab.getByLabel('Signed in administrator').click()
   await rotatingTab.getByRole('button', { name: 'Refresh session' }).click()
   await rotationStarted
+  await logoutTab.getByLabel('Signed in administrator').click()
   await logoutTab.getByRole('button', { name: 'Sign out' }).click()
   await expect(logoutTab.getByRole('heading', { name: 'Sign in to Laneway' })).toBeVisible()
   releaseRotation()
@@ -599,8 +609,10 @@ test('a stale rotation Set-Cookie is reconciled across two tabs after a newer si
   await expect(rotatingTab.getByLabel('Signed in administrator')).toContainText('session-a')
   await expect(loginTab.getByLabel('Signed in administrator')).toContainText('session-a')
 
+  await rotatingTab.getByLabel('Signed in administrator').click()
   await rotatingTab.getByRole('button', { name: 'Refresh session' }).click()
   await rotationStarted
+  await loginTab.getByLabel('Signed in administrator').click()
   await loginTab.getByRole('button', { name: 'Sign out' }).click()
   await expect(loginTab.getByRole('heading', { name: 'Sign in to Laneway' })).toBeVisible()
   await loginTab.getByLabel('Username').fill('console-owner')
@@ -627,7 +639,7 @@ test('instance search opens inventory details and keeps setup keyboard accessibl
   test.skip(expectedMode !== 'live', 'Live artifact contract')
   await mockManagementApi(page, [controllerNetwork])
   await signIn(page)
-  await page.getByRole('link', { name: /^Current nodes/ }).click()
+  await page.getByRole('link', { name: /View all devices/ }).click()
   await expect(page).toHaveURL(/networks\?view=nodes/)
   await page.getByRole('button', { name: 'Quick find' }).click()
   const search = page.getByRole('combobox', { name: 'Search this instance' })
@@ -636,7 +648,50 @@ test('instance search opens inventory details and keeps setup keyboard accessibl
   await expect(page).toHaveURL(new RegExp('/users/' + accessUserId + '$'))
   await expect(page.getByRole('dialog')).not.toBeVisible()
   await page.getByRole('link', { name: 'Overview', exact: true }).click()
-  const setup = page.getByText('Set up a private connection')
-  await setup.press('Enter')
-  await expect(page.getByText('Check controller readiness')).toBeVisible()
+  await expect(page).toHaveURL(/\/overview$/)
+  await expect(page.getByRole('link', { name: 'View all devices' })).toBeVisible()
+  await page.getByRole('link', { name: 'Add device', exact: true }).press('Enter')
+  await expect(page.getByRole('heading', { name: 'Add device', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: /Pair a Mac/ }).press('Enter')
+  await expect(page.getByRole('heading', { name: 'Pair a Mac', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: /Private operator/ }).press('Enter')
+  await expect(page.getByLabel('Mac pairing code')).toBeVisible()
+  await expect(page.getByLabel('Check code')).toBeVisible()
+})
+
+test('overview separates offline devices, open alerts and expiring certificates', async ({ page }) => {
+  test.skip(expectedMode !== 'live', 'Live artifact contract')
+  await mockManagementApi(page, [controllerNetwork])
+  const node = '4'.repeat(32)
+  const now = Math.floor(Date.now() / 1000)
+  const cert = { certificate_id: '8'.repeat(32), serial: 'ab01ab01', network_id: networkId, node_id: node,
+    not_before_unix_seconds: now - 400, not_after_unix_seconds: now + 345600, created_at_unix_seconds: now - 400 }
+  const responses = {
+    'node-locations': { node_locations: [{ node_id: node, online: false, last_seen_unix_seconds: now - 1000 }] },
+    certificates: { certificates: [cert, { ...cert, certificate_id: '7'.repeat(32), serial: 'abcd1234', revoked_at_unix_seconds: now - 10 }] },
+    alerts: { alerts: [{ alert_id: '9'.repeat(32), network_id: networkId, node_id: node, summary: 'Device reports stopped', state: 'open', updated_at: now - 120 }] },
+  }
+  for (const [path, json] of Object.entries(responses)) {
+    await page.route('**/networks/' + networkId + '/' + path + '*', route => route.fulfill({ headers: sessionHeaders(), json }))
+  }
+  await signIn(page)
+  await expect(page.getByRole('heading', { name: '0 of 1 device online' })).toBeVisible()
+  await expect(page.getByText('Device reports stopped')).toBeVisible()
+  await expect(page.getByText(/approved route depends/)).toBeVisible()
+  await expect(page.getByText('Connected', { exact: true })).toHaveCount(0)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(page.getByText('1 certificate expires within 30 days')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  await page.getByText('Device reports stopped').click()
+  await expect(page.getByLabel('Find a device or alert')).toHaveValue(node)
+  await expect(page.getByRole('button', { name: 'Acknowledge' })).toBeVisible()
+  await page.goBack()
+  await page.getByText('1 certificate expires within 30 days').click()
+  await expect(page.getByText('Expiring soon', { exact: true })).toBeVisible()
+  await expect(page.getByText('abcd1234')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Clear filter' }).click()
+  await page.getByLabel('Record visibility').selectOption('all')
+  await expect(page.getByText('abcd1234')).toHaveCount(1)
 })

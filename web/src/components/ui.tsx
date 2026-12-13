@@ -23,7 +23,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const classes = clsx('button', `button--${variant}`, className)
-  if (to) return <Link className={classes} to={to}>{children}</Link>
+  if (to) return <Link className={classes} to={to} aria-label={props['aria-label']}>{children}</Link>
   return <SdkButton type={props.type ?? 'button'} className={classes} {...props}>{children}</SdkButton>
 }
 

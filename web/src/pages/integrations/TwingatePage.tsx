@@ -1,3 +1,4 @@
+import { InstanceTabs } from '../../components/InstanceNavigation'
 import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, ChevronDown, Plug, Settings2 } from 'lucide-react'
 import { Button, Callout, Field, FormStack, PageHeader, Status } from '../../components/ui'
@@ -80,7 +81,8 @@ export function TwingatePage() {
     ? new Date(connection.verified_at_unix_seconds * 1000) : undefined
 
   return <div className="twingate-page">
-    <PageHeader title="Twingate" action={<Button to="/infrastructure" variant="quiet"><ArrowLeft size={15} aria-hidden="true" />Infrastructure</Button>} />
+    <PageHeader title="Twingate" action={<Button to="/settings" variant="quiet"><ArrowLeft size={15} aria-hidden="true" />Settings</Button>} />
+    <InstanceTabs group="resources" />
     {loadError ? <div className="twingate-feedback" role="alert">
       <Callout tone="danger">{loadError}</Callout>
       <Button onClick={() => { setLoadError(''); setLoadAttempt(loadAttempt + 1) }}>Retry</Button>

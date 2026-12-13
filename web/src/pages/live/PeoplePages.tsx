@@ -1,9 +1,9 @@
 import { useState, type ReactNode, type FormEvent } from 'react'
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
+import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ChevronRight, KeyRound, MonitorDot, Plus, UserRound, Users } from 'lucide-react'
 import { Button, Callout, Field, FormStack, PageHeader, ResourceLink, SearchField, Section, Status, Toolbar } from '../../components/ui'
 import { useControlPlane, type ControllerAccessGrant, type ControllerAccessTeam, type ControllerAccessUser } from '../../lib/control-plane'
-import { ErrorMessage, Missing, SummaryStrip, VisibilityToolbar, nodeState, routeState, time, type RecordVisibility } from './shared'
+import { ErrorMessage, Missing, VisibilityToolbar, nodeState, routeState, time, type RecordVisibility } from './shared'
 import { Invitations } from './Invitations'
 import './people.css'
 
@@ -14,7 +14,7 @@ function countLabel(count: number, noun: string) {
 function DirectoryRow({ to, name, id, team, children }: { to: string; name: string; id: string; team?: boolean; children: ReactNode }) {
   return <li><Link className="people-entry" to={to}>
     <span className="people-entry__icon" aria-hidden="true">{team ? <Users size={18} /> : <UserRound size={18} />}</span>
-    <span className="people-entry__name"><strong>{name}</strong><small>{id}</small></span>
+    <span className="people-entry__name"><strong title={id}>{name}</strong></span>
     <span className="people-entry__facts">{children}</span><ChevronRight size={15} aria-hidden="true" />
   </Link></li>
 }
@@ -24,11 +24,22 @@ function PeopleBack({ to, children }: { to: string; children: ReactNode }) {
 }
 
 function PeopleTabs() {
-  const { inventory } = useControlPlane()
+  const { inventory, hasPermission } = useControlPlane()
   return <nav className="people-tabs" aria-label="People views">
     <NavLink to="/users" end><span>Users</span><span aria-hidden="true">{inventory?.accessUsers.length ?? 0}</span></NavLink>
     <NavLink to="/teams" end><span>Teams</span><span aria-hidden="true">{inventory?.accessTeams.length ?? 0}</span></NavLink>
+    {inventory?.network && hasPermission('node.read', inventory.network.network_id) && <NavLink to="/invitations">Invitations</NavLink>}
   </nav>
+}
+
+export function InvitationsPage() {
+  const { inventory } = useControlPlane()
+  const id = inventory?.network?.network_id
+  return <div className="people-directory">
+    <PageHeader title="People" />
+    <PeopleTabs />
+    {id && <Invitations key={id} network={id} />}
+  </div>
 }
 
 export function UsersPage() {
@@ -43,16 +54,14 @@ export function UsersPage() {
   return <div className="people-directory">
     <PageHeader title="People" action={networkId && hasPermission('acl.manage', networkId) ? <Button to="/users/new" variant="primary"><Plus size={16} />Create user</Button> : undefined} />
     <PeopleTabs />
-    <VisibilityToolbar value={visibility} onChange={setVisibility} currentLabel="Enabled only" visible={visibleRecords.length} total={records.length}>
+    {records.length > 0 && <VisibilityToolbar value={visibility} onChange={setVisibility} currentLabel="Enabled only" visible={visibleRecords.length} total={records.length}>
       <SearchField label="Search users" placeholder="Search name or user ID" value={query} onChange={setQuery} />
-    </VisibilityToolbar>
+    </VisibilityToolbar>}
     {visibleRecords.length ? <ul className="people-entries" aria-label="Users">{visibleRecords.map(user => <DirectoryRow key={user.user_id} to={`/users/${user.user_id}`} name={user.name} id={user.user_id}>
-      <span>{canReadNodes ? countLabel((inventory?.nodes ?? []).filter(node => node.user_id === user.user_id && !nodeState(node).inactive).length, 'node') : 'Node count unavailable'}</span>
+      <span>{canReadNodes ? countLabel((inventory?.nodes ?? []).filter(node => node.user_id === user.user_id && !nodeState(node).inactive).length, 'device') : 'Device count unavailable'}</span>
       <span>{countLabel((inventory?.accessMemberships ?? []).filter(member => member.user_id === user.user_id).length, 'team')}</span>
       <Status tone={user.enabled ? 'positive' : 'muted'}>{user.enabled ? 'Enabled' : 'Disabled'}</Status>
-    </DirectoryRow>)}</ul> : <p className="inline-empty">No users match this view.</p>}
-    {canReadNodes && networkId && <Invitations key={networkId} network={networkId} />}
-    <details className="people-disclosure"><summary>Directory totals</summary><SummaryStrip label="People summary" items={[{ label: 'Enabled users', value: records.filter(user => user.enabled).length, detail: `${records.length} total` }, { label: 'Teams', value: inventory?.accessTeams.length ?? 0 }, { label: 'Assigned nodes', value: canReadNodes ? (inventory?.nodes ?? []).filter(node => node.user_id && !nodeState(node).inactive).length : '—', detail: canReadNodes ? undefined : 'Not authorized' }, { label: 'Access grants', value: (inventory?.accessGrants.length ?? 0) + (inventory?.resourceGrants.length ?? 0) }]} /></details>
+    </DirectoryRow>)}</ul> : <p className="inline-empty">{records.length ? 'No users match this view.' : 'No people yet. Add a person to pair a Mac or grant access.'}</p>}
   </div>
 }
 
@@ -93,13 +102,13 @@ export function UserDetailPage() {
   }
   return <div className="people-record">
     <PeopleBack to="/users">All users</PeopleBack>
-    <PageHeader title={user.name} action={<div className="button-row">{canManage ? <Button to={`/users/${user.user_id}/grants/new`}>Grant access</Button> : null}{user.enabled && hasPermission('enrollment.issue', user.network_id) ? <Button to={`/users/${user.user_id}/enroll`} variant="primary">Enroll node</Button> : null}</div>} />
+    <PageHeader title={user.name} action={<div className="button-row">{canManage ? <Button to={`/users/${user.user_id}/grants/new`}>Grant access</Button> : null}{user.enabled && hasPermission('enrollment.issue', user.network_id) ? <Button to={`/users/${user.user_id}/enroll`} variant="primary">Add device</Button> : null}</div>} />
     <div className="people-byline"><Status tone={user.enabled ? 'positive' : 'muted'}>{user.enabled ? 'Enabled' : 'Disabled'}</Status><span>{inventory?.network?.name ?? user.network_id}</span></div>
     <ErrorMessage value={error} />
     <div className="people-relationships">
     <Section title="Teams" meta={`${teams.length} assigned`}>{teams.length ? <div className="resource-list">{teams.map((team) => <ResourceLink key={team.team_id} to={`/teams/${team.team_id}`} icon={<Users size={18} />} title={team.name} />)}</div> : <div className="inline-empty">Not in a team.</div>}</Section>
     <Section title="Access grants" meta={`${grants.length} direct`}>{grants.length ? <div className="resource-list">{grants.map((grant) => <AccessGrantRow key={grant.grant_id} grant={grant} inventory={inventory} remove={canManage ? removeGrant : undefined} />)}</div> : <div className="inline-empty">No direct grants. Team grants may still apply.</div>}</Section>
-    <Section title="Enrolled nodes" meta={`${nodes.length} current`}>{nodes.length ? <div className="resource-list">{nodes.map((node) => <ResourceLink key={node.node_id} to={`/nodes/${node.node_id}`} icon={<MonitorDot size={18} />} title={node.name || node.node_id} meta={node.enrollment_class} state={<Status tone={nodeState(node).tone}>{nodeState(node).label}</Status>} />)}</div> : <div className="inline-empty">No current nodes for this user.</div>}</Section>
+    <Section title="Devices" meta={`${nodes.length} current`}>{nodes.length ? <div className="resource-list">{nodes.map((node) => <ResourceLink key={node.node_id} to={`/nodes/${node.node_id}`} icon={<MonitorDot size={18} />} title={node.name || node.node_id} meta={node.enrollment_class} state={<Status tone={nodeState(node).tone}>{nodeState(node).label}</Status>} />)}</div> : <div className="inline-empty">No devices assigned.</div>}</Section>
     </div>
     <details className="people-disclosure"><summary>User details</summary>
       <dl className="people-properties"><div><dt>User ID</dt><dd><code>{user.user_id}</code></dd></div><div><dt>Network ID</dt><dd><code>{user.network_id}</code></dd></div><div><dt>Created</dt><dd>{time(user.created_at_unix_seconds)}</dd></div></dl>
@@ -112,7 +121,7 @@ export function UserDetailPage() {
 
 type NamedGrant = NonNullable<ReturnType<typeof useControlPlane>['inventory']>['resourceGrants'][number]
 
-function AccessGrantRow({ grant, inventory, remove }: { grant: ControllerAccessGrant | NamedGrant; inventory: ReturnType<typeof useControlPlane>['inventory']; remove?: (id: string, named: boolean) => Promise<void> }) {
+export function AccessGrantRow({ grant, inventory, remove }: { grant: ControllerAccessGrant | NamedGrant; inventory: ReturnType<typeof useControlPlane>['inventory']; remove?: (id: string, named: boolean) => Promise<void> }) {
   if ('resource_id' in grant) {
     const resource = inventory?.resources.find(item => item.resource_id === grant.resource_id)
     const service = inventory?.services.find(item => item.service_id === grant.service_id)
@@ -129,6 +138,8 @@ export function CreateUserPage() { return <CreateAccessSubject kind="user" /> }
 export function CreateTeamPage() { return <CreateAccessSubject kind="team" /> }
 
 function CreateAccessSubject({ kind }: { kind: 'user' | 'team' }) {
+  const [params] = useSearchParams()
+  const device = params.get('device')
   const { inventory, changeConfiguration, refresh } = useControlPlane()
   const navigate = useNavigate()
   const [name, setName] = useState('')
@@ -139,6 +150,10 @@ function CreateAccessSubject({ kind }: { kind: 'user' | 'team' }) {
     try {
       const created = await changeConfiguration<ControllerAccessUser | ControllerAccessTeam>(`/v1/admin/networks/${inventory.network.network_id}/${kind === 'user' ? 'users' : 'teams'}`, { method: 'POST', body: { name: name.trim() } })
       await refresh()
+      if ('user_id' in created && (device === 'mac' || device === 'client')) {
+        navigate('/users/' + created.user_id + '/enroll?type=' + device)
+        return
+      }
       navigate(kind === 'user' ? `/users/${(created as ControllerAccessUser).user_id}` : `/teams/${(created as ControllerAccessTeam).team_id}`)
     } catch (cause) { setError(cause instanceof Error ? cause.message : `${kind === 'user' ? 'User' : 'Team'} creation failed.`) }
   }
@@ -164,14 +179,13 @@ export function TeamsPage() {
   return <div className="people-directory">
     <PageHeader title="People" action={networkId && hasPermission('acl.manage', networkId) ? <Button to="/teams/new" variant="primary"><Plus size={16} />Create team</Button> : undefined} />
     <PeopleTabs />
-    <Toolbar filters={<span className="inventory-result-count" aria-live="polite">{visibleRecords.length} of {records.length} shown</span>}>
+    {records.length > 0 && <Toolbar filters={<span className="inventory-result-count" aria-live="polite">{visibleRecords.length} of {records.length} shown</span>}>
       <SearchField label="Search teams" placeholder="Search name or team ID" value={query} onChange={setQuery} />
-    </Toolbar>
+    </Toolbar>}
     {visibleRecords.length ? <ul className="people-entries" aria-label="Teams">{visibleRecords.map(team => <DirectoryRow team key={team.team_id} to={`/teams/${team.team_id}`} name={team.name} id={team.team_id}>
       <span>{countLabel((inventory?.accessMemberships ?? []).filter(member => member.team_id === team.team_id).length, 'member')}</span>
       <span>{countLabel([...(inventory?.accessGrants ?? []), ...(inventory?.resourceGrants ?? [])].filter(grant => grant.subject_kind === 'team' && grant.subject_id === team.team_id).length, 'grant')}</span>
-    </DirectoryRow>)}</ul> : <p className="inline-empty">No teams match this search.</p>}
-    <details className="people-disclosure"><summary>Directory totals</summary><SummaryStrip label="People summary" items={[{ label: 'Users', value: inventory?.accessUsers.filter(user => user.enabled).length ?? 0, detail: `${inventory?.accessUsers.length ?? 0} total` }, { label: 'Teams', value: records.length }, { label: 'Memberships', value: inventory?.accessMemberships.length ?? 0 }, { label: 'Team grants', value: [...(inventory?.accessGrants ?? []), ...(inventory?.resourceGrants ?? [])].filter(grant => grant.subject_kind === 'team').length }]} /></details>
+    </DirectoryRow>)}</ul> : <p className="inline-empty">{records.length ? 'No teams match this search.' : 'No teams yet. Use a team to share access with several people.'}</p>}
   </div>
 }
 
@@ -265,6 +279,11 @@ export function CreateGrantPage({ subjectKind }: { subjectKind: 'user' | 'team' 
         {(!resources.length || !services.length) && <Callout><Link to="/access/catalog">Add a resource and a service</Link> first, or choose another access scope.</Callout>}
       </> : targetKind === 'network' ? <Callout>Network access does not include exit nodes.</Callout> : <Field label={targetKind === 'exit' ? 'Exit node' : 'Node'}><select value={nodeId} onChange={event => setNodeId(event.target.value)}><option value="">Choose node</option>{choices.map(node => <option key={node.node_id} value={node.node_id}>{node.name || node.node_id}</option>)}</select></Field>}
       <ErrorMessage value={error} />
+      {subject && <Callout>
+        <strong>{subject.name}</strong>{subjectKind === 'team' && ' · ' + inventory?.accessMemberships.filter(member => member.team_id === subjectId).length + ' members'}
+        {targetKind === 'resource' ? ' will receive access to ' + (resources.find(item => item.resource_id === resourceId)?.name ?? 'the selected resource') + ' via ' + (services.find(item => item.service_id === serviceId)?.name ?? 'the selected service') + '.'
+          : targetKind === 'network' ? ' will receive access to the entire network except exits.' : ' will receive access to ' + (choices.find(item => item.node_id === nodeId)?.name ?? 'the selected device') + '.'}
+      </Callout>}
       <div className="button-row"><Button type="submit" variant="primary">Grant access</Button><Button to={back} variant="quiet">Cancel</Button></div>
     </FormStack>
   </div>

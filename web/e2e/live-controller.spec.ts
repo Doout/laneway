@@ -34,7 +34,7 @@ test.describe('live controller console', () => {
     }
 
     await expect(page).toHaveURL(/\/overview$/)
-    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Connect your first device|Device status unavailable|devices? online/ })).toBeVisible()
     await expect(page.getByLabel('Signed in administrator')).toContainText(username!)
     await expect(page.getByRole('note', { name: 'Demo data notice' })).toHaveCount(0)
     const networkResult = await page.evaluate(async () => {
@@ -53,6 +53,7 @@ test.describe('live controller console', () => {
     const durable = `live-e2e-${suffix}`
     const device = `live-e2e-user-${suffix}`
     await page.goto('/nodes/new')
+    await page.getByRole('link', { name: /Server or connector/ }).click()
     await page.getByLabel('Node name').fill(durable)
     await page.getByRole('button', { name: 'Issue token' }).click()
     await expect(page).toHaveURL(/\/nodes\/new\/token$/)
@@ -79,7 +80,7 @@ test.describe('live controller console', () => {
     await page.goto('/users/new')
     await page.getByLabel('Name', { exact: true }).fill(`Person ${suffix}`)
     await page.getByRole('button', { name: 'Create user' }).click()
-    await expect(page.getByRole('link', { name: 'Enroll node' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Add device' })).toBeVisible()
 
     const conflict = catalog.waitForResponse(response => response.url().includes('/services?expected_configuration_epoch='))
     await catalog.getByRole('button', { name: 'Create service' }).click()
@@ -99,7 +100,7 @@ test.describe('live controller console', () => {
     await catalog.close()
 
     await page.reload()
-    await page.getByRole('link', { name: 'Enroll node' }).click()
+    await page.getByRole('link', { name: 'Add device' }).click()
     await page.getByLabel('Device name').fill(device)
     await page.getByLabel('Enrollment', { exact: true }).selectOption('ephemeral')
     await page.getByLabel('Lease duration (hours)').fill('24')
@@ -108,7 +109,7 @@ test.describe('live controller console', () => {
     await expect(page.getByText(`laneway connect ${controllerHost} --ephemeral --token-file ./laneway.code`, { exact: false })).toBeVisible()
 
     await page.goto('/users')
-    await page.getByText('Enrollment invitations', { exact: true }).click()
+    await page.getByRole('link', { name: 'Invitations', exact: true }).click()
     for (const name of [device, durable]) {
       const row = page.locator('.access-grant-row').filter({ has: page.getByText(name, { exact: true }) })
       page.once('dialog', dialog => dialog.accept())
@@ -119,6 +120,7 @@ test.describe('live controller console', () => {
       await expect(row).toHaveCount(0)
     }
 
+    await page.getByLabel('Signed in administrator').click()
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page).toHaveURL(/\/sign-in$/)
     await expect(page.getByLabel('Signed in administrator')).toHaveCount(0)

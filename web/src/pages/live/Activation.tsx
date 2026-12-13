@@ -1,46 +1,13 @@
-import { useEffect, useState } from 'react'
-import { Activity, ChevronDown, Unplug } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Activity, ChevronDown } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { Button, SearchField, Status } from '../../components/ui'
 import { zEndpointStatuses, zIdentifier } from '../../generated/management-v1/generated/zod.gen'
 import type { EndpointStatus } from '../../generated/management-v1/generated/types.gen'
 import { useControlPlane } from '../../lib/control-plane'
-import { nodeState, routeState, subnetRouterCapability, time } from './shared'
+import { time } from './shared'
 import './activation.css'
-
-export function Activation() {
-  const { inventory, hasPermission } = useControlPlane()
-  if (!inventory) return null
-  const id = inventory.network?.network_id
-  const nodes = inventory.nodes.filter(node => !nodeState(node).inactive)
-  const routers = nodes.filter(node => node.enabled_capabilities & subnetRouterCapability)
-  const routes = inventory.routes.filter(route => route.kind === 'subnet' && route.state === 'approved' && routeState(route).actionable && routers.some(router => router.node_id === route.node_id))
-  const users = inventory.accessUsers.filter(user => user.enabled)
-  const enrolled = nodes.filter(node => users.some(user => node.user_id === user.user_id))
-  const grants = inventory.accessGrants.length + inventory.resourceGrants.length
-  const steps = [
-    ['Check controller readiness', 'On the controller host, run sudo laneway control readiness.'],
-    ['Choose a network', inventory.network?.name ?? 'Add a network with an unused address range.', hasPermission('network.create') && hasPermission('node.read') && '/networks'],
-    ['Check the relay', hasPermission('relay.read', id) ? `${inventory.relays.filter(relay => relay.enabled).length} enabled. Check the relay on the host before testing a client.` : 'Relay inventory unavailable.', hasPermission('relay.read', id) && '/infrastructure'],
-    ['Enroll a Connector', hasPermission('node.read', id) ? `${routers.length} enrolled with subnet routing permission. Choose a host that can reach the private service.` : 'Node inventory unavailable.', hasPermission('node.read', id) && '/networks?view=nodes'],
-    ['Assign a private route', hasPermission('route.read', id) && hasPermission('node.read', id) ? `${routes.length} approved on enrolled routers. Assign only the prefix the service needs.` : 'Route inventory unavailable.', hasPermission('route.manage', id) && '/routes/new'],
-    ['Grant access', hasPermission('acl.read', id) ? `${grants} user or team grants. Check who can reach each service and which traffic rules apply.` : 'Access inventory unavailable.', hasPermission('acl.read', id) && '/users'],
-    ['Enroll a device', hasPermission('node.read', id) && hasPermission('acl.read', id) ? `${enrolled.length} devices assigned to enabled users. In People, select a user and choose Enroll node.` : 'Device ownership unavailable.', hasPermission('acl.read', id) && '/users'],
-    ['Verify access on the device', 'In Access, choose Check a private connection. Then open the service from the device.', hasPermission('acl.read', id) && hasPermission('node.read', id) && '/access'],
-  ] as const
-  return <details className="activation" open={!id || (hasPermission('node.read', id) && !nodes.length)}>
-    <summary><Unplug size={17} aria-hidden="true" />Set up a private connection<ChevronDown size={16} aria-hidden="true" /></summary>
-    <ol>{steps.slice(0, id ? steps.length : 2).map(([label, hint, path]) => <li key={label}>
-      {path ? <Link to={path}>{label}</Link> : <strong>{label}</strong>}
-      <p>{hint}</p>
-      {label === 'Enroll a Connector' && !routers.length && inventory.networks.length === 1 && hasPermission('bootstrap_bundle.create') &&
-        <p>For a single-network installation, run this on the controller host and follow the invitation instructions on the Linux Docker host.
-          <code>sudo laneway control invite --name office --docker --connector --bootstrap</code>
-        </p>}
-    </li>)}</ol>
-  </details>
-}
 
 const alertList = z.object({ alerts: z.array(z.object({
   alert_id: zIdentifier, node_id: zIdentifier, network_id: zIdentifier, summary: z.string(), state: z.enum(['open', 'acknowledged', 'resolved']), updated_at: z.int(),
@@ -57,13 +24,19 @@ export function currentReport(status: EndpointStatus, now: number) {
     ? status.report : undefined
 }
 
-export function FleetReports({ network }: { network: string }) {
-  const { request, hasPermission } = useControlPlane()
+export function FleetReports({ network, alertsOnly = false }: { network: string; alertsOnly?: boolean }) {
+  const { request, hasPermission, inventory } = useControlPlane()
+  const [params] = useSearchParams()
   const [reports, setReports] = useState<EndpointStatus[]>()
-  const [alerts, setAlerts] = useState<z.infer<typeof alertList>['alerts']>()
+  const [alerts, setAlerts] = useState<z.infer<typeof alertList>['alerts'] | null | undefined>(null)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
-  const [query, setQuery] = useState('')
+  const details = useRef<HTMLDetailsElement>(null)
+  const expanded = params.get('reports') === 'open'
+  const [query, setQuery] = useState(params.get('device') ?? '')
+  useEffect(() => {
+    if (expanded) details.current?.scrollIntoView?.({ block: 'start' })
+  }, [expanded])
   const [now, setNow] = useState(() => Date.now() / 1000)
   const prefix = `/v1/admin/networks/${network}`
   useEffect(() => {
@@ -73,7 +46,7 @@ export function FleetReports({ network }: { network: string }) {
     const poll = async () => {
       const options = { signal: controller.signal }
       const [status, events] = await Promise.allSettled([
-        request(`${prefix}/endpoint-statuses?limit=1000`, options).then(data => zEndpointStatuses.parse(data).endpoint_statuses),
+        alertsOnly ? Promise.resolve([]) : request(`${prefix}/endpoint-statuses?limit=1000`, options).then(data => zEndpointStatuses.parse(data).endpoint_statuses),
         request(`${prefix}/alerts`, options).then(data => alertList.parse(data).alerts),
       ])
       if (!active) return
@@ -82,9 +55,9 @@ export function FleetReports({ network }: { network: string }) {
       timer = setTimeout(poll, 15000)
     }
     void poll()
-    const clock = setInterval(() => setNow(Date.now() / 1000), 1000)
+    const clock = alertsOnly ? undefined : setInterval(() => setNow(Date.now() / 1000), 1000)
     return () => { active = false; controller.abort(); clearTimeout(timer); clearInterval(clock) }
-  }, [network, prefix, request, revision])
+  }, [network, prefix, request, revision, alertsOnly, inventory?.refreshedAt])
   async function acknowledge(id: string) {
     setError('')
     try {
@@ -94,12 +67,26 @@ export function FleetReports({ network }: { network: string }) {
   }
   const versions = new Set(reports?.map(item => currentReport(item, now)?.product_version).filter(Boolean))
   const active = alerts?.filter(alert => alert.state !== 'resolved') ?? []
+  const openCount = active.filter(alert => alert.state === 'open').length
+  if (alertsOnly) {
+    if (alerts === null) return <p role="status">Checking device alerts…</p>
+    if (!alerts) return <p className="signal-warning" role="status">Device alerts unavailable</p>
+    return <>
+      {active.slice(0, 4).map(alert => <Link className="instance-row" key={alert.alert_id} to={`/networks?view=nodes&reports=open&device=${alert.node_id}`}>
+        <Activity size={18} className="signal-warning" />
+        <span><strong>{inventory?.nodes.find(node => node.node_id === alert.node_id)?.name || 'Device alert'}</strong>
+          <small>{alert.summary}</small></span>
+        <span className="row-state">{alert.state === 'open' ? 'Open' : 'Acknowledged'}</span>
+      </Link>)}
+      {(active.length > 4 || alerts.length === 500) && <Link to="/networks?view=nodes&reports=open">View device reports</Link>}
+    </>
+  }
   const search = query.trim().toLowerCase()
-  return <details className="activation">
+  return <details className="activation" open={expanded} ref={details}>
     <summary>
-      <Activity size={17} aria-hidden="true" />Endpoint reports
-      <span>{reports ? `${reports.filter(item => currentReport(item, now)).length} current` : 'Unavailable'}</span>
-      <span className={active.length ? 'report-warning' : undefined}>{alerts ? `${active.length} open ${active.length === 1 ? 'alert' : 'alerts'}` : 'Alerts unavailable'}</span>
+      <Activity size={17} aria-hidden="true" />Device reports
+      <span className="report-counts"><span>{reports ? `${reports.filter(item => currentReport(item, now)).length} current` : 'Unavailable'}</span>
+      <span className={openCount ? 'report-warning' : undefined}>{alerts ? `${openCount} open ${openCount === 1 ? 'alert' : 'alerts'}` : alerts === null ? 'Checking alerts…' : 'Alerts unavailable'}</span></span>
       <ChevronDown size={16} aria-hidden="true" />
     </summary>
     <div className="report-list">
@@ -107,7 +94,7 @@ export function FleetReports({ network }: { network: string }) {
       {error && <p role="alert">{error}</p>}
       {versions.size > 1 && <p>Devices report different software versions. Check the installed versions before upgrading.</p>}
       {(reports?.length === 1000 || alerts?.length === 500) && <p>This snapshot may omit devices or alerts. It shows up to 1,000 devices and 500 alerts.</p>}
-      {active.filter(alert => `${alert.node_id} ${alert.summary}`.toLowerCase().includes(search)).map(alert => <article key={alert.alert_id}>
+      {active.filter(alert => `${inventory?.nodes.find(node => node.node_id === alert.node_id)?.name ?? ''} ${alert.node_id} ${alert.summary}`.toLowerCase().includes(search)).map(alert => <article key={alert.alert_id}>
         <Link to={`/nodes/${alert.node_id}`}>{alert.summary}</Link>
         <p>{alert.state} · {time(alert.updated_at)}</p>
         {alert.state === 'open' && hasPermission('node.manage', network) && <Button onClick={() => void acknowledge(alert.alert_id)}>Acknowledge</Button>}

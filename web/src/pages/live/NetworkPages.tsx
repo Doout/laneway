@@ -1,3 +1,7 @@
+import { ChevronRight, Laptop, Server, Smartphone } from 'lucide-react'
+import { FleetReports } from './Activation'
+import { devicesUrl } from '../../components/InstanceNavigation'
+import { InvitationStatus } from './Invitations'
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Clipboard, KeyRound, MonitorDot, Network, Plus } from 'lucide-react'
@@ -86,17 +90,17 @@ export function NetworksPage() {
     if (nodeState(node).inactive) return null
     if (networkExits.some((route) => route.node_id === node.node_id)) return <Status tone="positive">Network exit</Status>
     if (node.enabled_capabilities & exitNodeCapability) return <Status tone="warning">Exit eligible</Status>
-    if (activeRoutes.some((route) => route.node_id === node.node_id && route.kind === 'subnet') || node.enabled_capabilities & subnetRouterCapability) return 'Subnet router'
-    return 'Standard node'
+    if (activeRoutes.some((route) => route.node_id === node.node_id && route.kind === 'subnet') || node.enabled_capabilities & subnetRouterCapability) return 'Connector'
+    return 'Device'
   }
   const workspaceAction = workspaceView === 'networks'
     ? hasPermission('network.create') ? <Button variant="primary" onClick={() => { setCreatingNetwork((value) => !value); setNetworkError('') }}><Plus size={16} />Add network</Button> : undefined
     : workspaceView === 'nodes'
-      ? networkId && hasPermission('enrollment.issue', networkId) ? <Button to="/nodes/new" variant="primary"><Plus size={16} />Add node</Button> : undefined
+      ? networkId && hasPermission('enrollment.issue', networkId) ? <Button to="/nodes/new" variant="primary"><Plus size={16} />Add device</Button> : undefined
     : undefined
   return <div className="network-workspace-page">
-    <PageHeader title="Networks" action={workspaceAction} />
-    <NetworkWorkspaceTabs view={workspaceView} networks={inventory?.networks.length ?? 0} nodes={currentNodes.length} />
+    <PageHeader title={workspaceView === 'networks' ? 'Networks' : 'Devices'} action={workspaceAction} />
+    {workspaceView !== 'networks' && <NetworkWorkspaceTabs view={workspaceView} nodes={currentNodes.length} />}
     {workspaceView === 'networks' && creatingNetwork ? <form className="network-create" onSubmit={createNetwork}>
       <header><div><h2>Create network</h2></div></header>
       <div className="network-create__fields"><Field label="Network name"><input autoFocus maxLength={253} placeholder="Development" value={networkName} onChange={(event) => setNetworkName(event.target.value)} /></Field><Field label="IPv4 address pool" hint="Must not overlap an existing network."><input placeholder="100.97.0.0/16" value={ipv4Pool} onChange={(event) => setIPv4Pool(event.target.value)} /></Field></div>
@@ -120,23 +124,24 @@ export function NetworksPage() {
         ]} />
       </section>}
       {workspaceView === 'nodes' ? <section className="network-nodes" aria-labelledby="network-nodes-title">
-        <header className="network-nodes__header"><div><h2 id="network-nodes-title">Nodes</h2></div></header>
-        <Toolbar filters={<><FilterSelect label="Network" value={networkFilter} onChange={setNetworkFilter}><option value="all">All networks</option>{inventory.networks.map((network) => <option key={network.network_id} value={network.network_id}>{network.name}</option>)}</FilterSelect><FilterSelect label="Record visibility" value={visibility} onChange={(value) => setVisibility(value as RecordVisibility)}><option value="current">Current only</option><option value="all">All records</option></FilterSelect><span className="inventory-result-count" aria-live="polite">{visibleRecords.length} of {visibility === 'all' ? assignedRecords.length : currentAssignedRecords.length} shown</span></>}><SearchField label="Search nodes" placeholder="Search name, address, or node ID" value={query} onChange={setQuery} /></Toolbar>
-        {activeVisibleRecords.length > 0 && <div className="node-list-columns" aria-hidden="true"><span>Node</span><span>Placement</span><span>Connection</span><span /></div>}
+        <h2 className="sr-only" id="network-nodes-title">Device list</h2>
+        <Toolbar filters={<>{inventory.networks.length > 1 && <FilterSelect label="Network" value={networkFilter} onChange={setNetworkFilter}><option value="all">All networks</option>{inventory.networks.map((network) => <option key={network.network_id} value={network.network_id}>{network.name}</option>)}</FilterSelect>}<FilterSelect label="Record visibility" value={visibility} onChange={(value) => setVisibility(value as RecordVisibility)}><option value="current">Current only</option><option value="all">All records</option></FilterSelect><span className="inventory-result-count" aria-live="polite">{visibleRecords.length} of {visibility === 'all' ? assignedRecords.length : currentAssignedRecords.length} shown</span></>}><SearchField label="Search devices" placeholder="Search name, address or ID" value={query} onChange={setQuery} /></Toolbar>
+        {activeVisibleRecords.length > 0 && <div className="node-list-columns" aria-hidden="true"><span>Device</span><span>Address</span><span>Connection</span><span /></div>}
         {activeVisibleRecords.length ? <div className="node-list" role="list" aria-label="Current nodes">{activeVisibleRecords.map((node) => <article className="node-list__row" role="listitem" key={node.node_id}>
-          <EntityTitle icon={<MonitorDot size={16} />} subtitle={node.node_id}>{node.name || node.node_id}</EntityTitle>
-          <div className="node-list__placement"><span>Placement</span><strong>{inventory.networks.find((network) => network.network_id === node.network_id)?.name ?? 'Unassigned'}</strong><code>{[node.ipv4_address, node.ipv6_address].filter(Boolean).join(' · ') || 'No address'}</code></div>
-          <div className="node-list__posture"><span>Connection</span><div>{routingRole(node)}</div><NodePresence record={presence.records[node.node_id]} unavailable={presence.unavailable} /></div>
-          {node.network_id === networkId && <div className="node-list__action"><Button to={`/nodes/${node.node_id}`} variant="quiet">View</Button></div>}
+          <EntityTitle icon={<MonitorDot size={16} />} subtitle={inventory.accessUsers.find(user => user.user_id === node.user_id)?.name}>{node.name || node.node_id}</EntityTitle>
+          <div className="node-list__placement"><span>Address</span>{inventory.networks.length > 1 && <strong>{inventory.networks.find((network) => network.network_id === node.network_id)?.name ?? 'Unassigned'}</strong>}<code>{[node.ipv4_address, node.ipv6_address].filter(Boolean).join(' · ') || 'No address'}</code></div>
+          <div className="node-list__posture"><span>Connection</span><div>{routingRole(node)}</div><NodePresence compact record={presence.records[node.node_id]} unavailable={presence.unavailable} /></div>
+          {node.network_id === networkId && <div className="node-list__action"><Button to={`/nodes/${node.node_id}`} variant="quiet" aria-label={'View ' + node.name}>View</Button></div>}
         </article>)}</div> : null}
         {visibility === 'all' && historicalVisibleRecords.length ? <section className="node-history" aria-labelledby="node-history-title"><header><h3 id="node-history-title">History</h3><span>{historicalVisibleRecords.length} inactive</span></header><div role="list">{historicalVisibleRecords.map((node) => { const state = nodeState(node); const network = inventory.networks.find((candidate) => candidate.network_id === node.network_id); return <article className="node-history__row" role="listitem" key={node.node_id}>
-          <EntityTitle icon={<MonitorDot size={15} />} subtitle={node.node_id}>{node.name || node.node_id}</EntityTitle>
+          <EntityTitle icon={<MonitorDot size={15} />} subtitle={inventory.accessUsers.find(user => user.user_id === node.user_id)?.name}>{node.name || node.node_id}</EntityTitle>
           <div className="node-history__context"><strong>{network?.name ?? 'Unassigned'}</strong><span>{time(node.created_at_unix_seconds)}</span></div>
           <Status tone={state.tone}>{state.label}</Status>
-          {node.network_id === networkId && <Button to={`/nodes/${node.node_id}`} variant="quiet">View</Button>}
+          {node.network_id === networkId && <Button to={`/nodes/${node.node_id}`} variant="quiet" aria-label={'View ' + node.name}>View</Button>}
         </article> })}</div></section> : null}
-        {!visibleRecords.length ? <div className="data-empty"><p>No nodes match these filters.</p></div> : null}
+        {!visibleRecords.length ? <div className="data-empty"><p>{records.length ? 'No devices match these filters.' : 'No devices yet. Add a device to get started.'}</p></div> : null}
       </section> : null}
+      {workspaceView === 'nodes' && networkId && hasPermission('node.read', networkId) && <FleetReports key={networkId} network={networkId} />}
     </> : <EmptyState icon={<Network />} title="No networks" />}
   </div>
 }
@@ -145,17 +150,25 @@ export function NodeDetailPage() {
   const { nodeId } = useParams()
   const { inventory, hasPermission } = useControlPlane()
   const node = inventory?.nodes.find((candidate) => candidate.node_id === nodeId)
-  if (!node) return <Missing title="Node not found" back="/networks" />
+  const presence = useNodePresence(node ? [node.network_id] : [])
+  if (!node) return <Missing title="Device not found" back={devicesUrl} />
   const state = nodeState(node)
   const canManage = hasPermission('node.manage', node.network_id) && !state.inactive
   const exitRoute = inventory?.routes.find((route) => route.node_id === node.node_id && route.kind === 'exit' && route.state === 'approved' && routeState(route).actionable)
   const subnetRoutes = (inventory?.routes ?? []).filter((route) => route.node_id === node.node_id && route.kind === 'subnet' && routeState(route).actionable)
-  const routingRole = exitRoute ? 'Network exit' : node.enabled_capabilities & exitNodeCapability ? 'Eligible for network exit' : subnetRoutes.length || node.enabled_capabilities & subnetRouterCapability ? 'Subnet router' : 'Standard node'
+  const routingRole = exitRoute ? 'Network exit' : node.enabled_capabilities & exitNodeCapability ? 'Eligible for network exit' : subnetRoutes.length || node.enabled_capabilities & subnetRouterCapability ? 'Connector' : 'Device'
   return <div className="node-detail-workspace">
-    <PageHeader title="Node detail" action={<Button to="/networks?view=nodes" variant="quiet">Back to network</Button>} />
+    <PageHeader title="Device details" action={<Button to="/networks?view=nodes" variant="quiet">All devices</Button>} />
     <DetailLayout identity={<IdentityBlock icon={<MonitorDot size={30} />} title={node.name || node.node_id} state={<Status tone={state.tone}>{state.label}</Status>} actions={canManage ? <><Button to={`/nodes/${node.node_id}/capabilities`}>Capabilities</Button><Button to={`/nodes/${node.node_id}/revoke`} variant="danger">Revoke</Button></> : undefined} metadata={[["Node ID", <code>{node.node_id}</code>], ["Network ID", <code>{node.network_id}</code>], ["Created", time(node.created_at_unix_seconds)]]} />}>
+      <Section title="Connection">
+        <NodePresence record={presence.records[node.node_id]} unavailable={presence.unavailable} />
+        <div className="button-row"><Button to={`${devicesUrl}&reports=open&device=${node.node_id}`} variant="quiet">Device reports</Button>
+        {hasPermission('certificate.read', node.network_id) && <Button to={'/security?device=' + node.node_id} variant="quiet">Certificates</Button>}</div>
+      </Section>
       <Section title="Overlay addresses"><RecordList rows={[["IPv4", <code>{node.ipv4_address ?? 'Not assigned'}</code>], ["IPv6", <code>{node.ipv6_address ?? 'Not assigned'}</code>]]} /></Section>
       <Section title="Network membership"><RecordList rows={[["Network", inventory?.network?.name ?? node.network_id], ["Routing role", routingRole], ["Network exit route", exitRoute ? <code>{exitRoute.prefix}</code> : 'Not assigned'], ["Subnet routes", subnetRoutes.length]]} /></Section>
+      {subnetRoutes.length > 0 && <Section title="Private routes">{subnetRoutes.map(route =>
+        <Link className="instance-row" to={'/routes/' + route.route_id} key={route.route_id}><span>{route.prefix}</span><span>{routeState(route).label}</span></Link>)}</Section>}
     </DetailLayout>
   </div>
 }
@@ -166,7 +179,11 @@ function EnrollmentForm({ userId }: { userId?: string }) {
   const user = userId ? inventory?.accessUsers.find((candidate) => candidate.user_id === userId) : undefined
   const isUserEnrollment = Boolean(userId)
   const [name, setName] = useState('')
-  const [kind, setKind] = useState(isUserEnrollment ? 'ephemeral' : 'durable')
+  const [params] = useSearchParams()
+  const [kind, setKind] = useState(isUserEnrollment ? params.get('type') === 'mac' ? 'mac' : 'ephemeral' : 'durable')
+  const teams = new Set(inventory?.accessMemberships.filter(item => item.user_id === userId).map(item => item.team_id))
+  const grants = [...(inventory?.accessGrants ?? []), ...(inventory?.resourceGrants ?? [])].filter(grant =>
+    grant.subject_kind === 'team' ? teams.has(grant.subject_id) : grant.subject_id === userId)
   const [pairingCode, setPairingCode] = useState('')
   const [verification, setVerification] = useState('')
   const mac = isUserEnrollment && kind === 'mac'
@@ -177,7 +194,7 @@ function EnrollmentForm({ userId }: { userId?: string }) {
     event.preventDefault()
     const network = inventory?.network
     const cleanName = name.trim()
-    if (!network || cleanName.length < 2 || (isUserEnrollment && !user)) return setError('Enter a name and choose an available user and network.')
+    if (!network || cleanName.length < 2 || (isUserEnrollment && !user?.enabled)) return setError('Enter a name and choose an available user and network.')
     const sessionBinding = captureSessionBinding()
     if (!sessionBinding) return setError('The administrator session changed. Try again.')
     setPending(true); setError('')
@@ -200,7 +217,7 @@ function EnrollmentForm({ userId }: { userId?: string }) {
         result.expires_at_unix_seconds !== expires || result.enabled_capabilities !== undefined)) {
         throw new Error('The controller returned different enrollment details. Discard this invitation.')
       }
-      const issued: IssuedEnrollmentToken = seal ? await seal(result.enrollment_token, result.expires_at_unix_seconds) : {
+      const issued: IssuedEnrollmentToken = seal ? { ...await seal(result.enrollment_token, result.expires_at_unix_seconds), invitationId: result.token_id, expires: expires } : {
         kind: 'command',
         token: result.enrollment_token,
         heading: isUserEnrollment ? `${user?.name ?? 'User'} node token issued` : 'Node token issued',
@@ -213,14 +230,14 @@ function EnrollmentForm({ userId }: { userId?: string }) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Token issuance failed.') } finally { setPending(false) }
   }
   return <div className="node-editor-workspace">
-    <PageHeader title={isUserEnrollment ? `Enroll a node for ${user?.name ?? 'User'}` : 'Add node'} />
+    <PageHeader title={isUserEnrollment ? `Add device for ${user?.name ?? 'user'}` : 'Add server or connector'} />
     <FormLayout form={<FormStack onSubmit={submit}>
       <Field label={isUserEnrollment ? 'Device name' : 'Node name'}><input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" /></Field>
       {isUserEnrollment && <>
         <Field label="Enrollment">
           <select value={kind} onChange={event => setKind(event.target.value)} disabled={pending}>
-            <option value="ephemeral">Ephemeral</option>
-            <option value="remembered">Remembered</option>
+            <option value="ephemeral">Temporary device</option>
+            <option value="remembered">Remember this device</option>
             <option value="mac">Laneway for Mac</option>
           </select>
         </Field>
@@ -237,9 +254,9 @@ function EnrollmentForm({ userId }: { userId?: string }) {
           <input type="number" min="1" max="24" disabled={kind !== 'ephemeral'} value={hours} onChange={event => setHours(event.target.value)} />
         </Field>}
       </>}
-      <Field label="Network"><input readOnly value={inventory?.network?.name ?? 'No network'} /></Field>
+      {mac && user && <Callout>This Mac inherits {user.name}'s access, including {teams.size} {teams.size === 1 ? 'team' : 'teams'} and {grants.length} direct or team {grants.length === 1 ? 'grant' : 'grants'}. <Link className="review-access" to={'/users/' + user.user_id}>Review access</Link></Callout>}
       <ErrorMessage value={error} />
-      <div className="button-row"><Button type="submit" variant="primary" disabled={pending || !inventory?.network || (isUserEnrollment && !user)}><KeyRound size={16} />{pending ? 'Issuing…' : mac ? 'Create Mac invitation' : 'Issue token'}</Button><Button to={isUserEnrollment ? `/users/${userId}` : '/networks'} variant="quiet">Cancel</Button></div>
+      <div className="button-row"><Button type="submit" variant="primary" disabled={pending || !inventory?.network || (isUserEnrollment && !user?.enabled)}><KeyRound size={16} />{pending ? 'Issuing…' : mac ? 'Create Mac invitation' : 'Issue token'}</Button><Button to={isUserEnrollment ? `/users/${userId}` : devicesUrl} variant="quiet">Cancel</Button></div>
     </FormStack>} review={<ReviewPanel title="Enrollment review" rows={[
       ['Network', inventory?.network?.name ?? 'No network'],
       ...(isUserEnrollment ? [['User', user?.name ?? 'Unavailable'] as [string, string]] : []),
@@ -250,8 +267,34 @@ function EnrollmentForm({ userId }: { userId?: string }) {
   </div>
 }
 
-export function AddNodePage() { return <EnrollmentForm /> }
-export function UserEnrollmentPage() { const { userId } = useParams(); return <EnrollmentForm userId={userId} /> }
+export function AddNodePage() {
+  const [params] = useSearchParams()
+  const type = params.get('type')
+  const { inventory, hasPermission } = useControlPlane()
+  const network = inventory?.network
+  const canSelect = network && hasPermission('acl.read', network.network_id)
+  if (!canSelect && (type === 'mac' || type === 'client')) return <Callout>You need permission to view people before you can assign a device.</Callout>
+  if (type === 'server' || !canSelect) return <EnrollmentForm />
+  const owners = inventory.accessUsers.filter(person => person.enabled)
+  if (type === 'mac' || type === 'client') return <>
+    <PageHeader title={type === 'mac' ? 'Pair a Mac' : 'Add a personal device'} description="Select the person who will use this device." />
+    {!owners.length && <p>No enabled people in this network.</p>}
+    {owners.map(person => <Link key={person.user_id} className="instance-row" to={'/users/' + person.user_id + '/enroll?type=' + type}>
+      <span>{person.name}</span><ChevronRight size={16} /></Link>)}
+    <div className="button-row">
+      {hasPermission('acl.manage', network.network_id) && <Button to={'/users/new?device=' + type} variant="primary">Add person</Button>}
+      <Button to="/nodes/new" variant="quiet">Back</Button>
+    </div>
+  </>
+  return <>
+    <PageHeader title="Add device" />
+    <Link className="instance-row" to="?type=mac"><Laptop /><span><strong>Pair a Mac</strong><small>Use the pairing code from Laneway for Mac.</small></span><ChevronRight /></Link>
+    <Link className="instance-row" to="?type=client"><Smartphone /><span><strong>Other personal device</strong><small>Choose an owner and how long the device can connect.</small></span><ChevronRight /></Link>
+    <Link className="instance-row" to="?type=server"><Server /><span><strong>Server or connector</strong><small>Issue a single-use token. Configure routing after enrollment.</small></span><ChevronRight /></Link>
+    <Button to={devicesUrl} variant="quiet">Cancel</Button>
+  </>
+}
+export function UserEnrollmentPage() { const { userId } = useParams(); return <EnrollmentForm key={userId} userId={userId} /> }
 
 export function TokenPage({ user = false, userId }: { user?: boolean; userId?: string }) {
   const { peekIssuedEnrollmentToken, clearIssuedEnrollmentToken, isSessionBindingCurrent } = useControlPlane()
@@ -273,7 +316,8 @@ export function TokenPage({ user = false, userId }: { user?: boolean; userId?: s
       <TokenBox label="Encrypted invitation" value={token.token}><Button onClick={() => void copy()}><Clipboard size={15} />Copy invitation</Button></TokenBox>
       {copyStatus && <p role="status">{copyStatus}</p>}
       <Section title="Confirm the invitation"><p>Read this second code to the user by phone or in person. Ask them to cancel if it differs.</p><strong>{token.fingerprint}</strong></Section>
-      <Button to="/users" variant="primary">Done</Button>
+      {token.invitationId && token.expires && <InvitationStatus id={token.invitationId} expires={token.expires} />}
+      <Button to={devicesUrl} variant="primary">Done</Button>
     </div>
   }
   const secret = token.token

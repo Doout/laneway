@@ -201,6 +201,28 @@ files intact for rollback. Shared mode isolates tenants within one service
 process per component; it does not isolate tenants from a compromised host
 or from shared capacity limits.
 
+## Test a console update on selected tenants
+
+Mount the candidate console read-only alongside the current console. Keep the
+default directory in place. Start the shared controller with each test host
+listed once.
+
+```sh
+laneway-controller serve-tenants /etc/tenant-manifest.json \
+  --console-for alpha.example.org /srv/console-preview \
+  --console-for beta.example.org /srv/console-preview
+```
+
+Use exact tenant hostnames from the manifest and absolute paths inside the
+container. The controller rejects unknown hosts, the Platform host and duplicate
+entries. Restarting it briefly interrupts all tenants.
+
+Check sign-in, navigation and sign-out on both test hosts. Verify that other
+hosts still serve the original console. To promote the build, change the default
+console mount, update the provisioner's console path and remove the overrides.
+To roll back, restore the original mount and provisioner path. Restart the
+controller after either change.
+
 ## Verify isolation
 
 Run the controller tests from the repository root:

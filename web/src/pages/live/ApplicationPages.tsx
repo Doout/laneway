@@ -332,7 +332,7 @@ export function ApplicationsPage() {
 
   const applicationsByID = new Map(applications.map((application) => [application.application_id, application]))
   return <div className="applications-page">
-    <PageHeader title="Applications" />
+    <PageHeader title="Applications" action={<Button to="/settings" variant="quiet">Settings</Button>} />
     <ErrorMessage value={error} />
     {secret ? <div className="application-secret"><div><KeyRound aria-hidden="true" size={20} /><div><strong>Save this client secret now</strong><p>It will not be shown again.</p></div></div><TokenBox label="Client secret" value={secret} /><Button variant="quiet" onClick={() => setSecret('')}>Done</Button></div> : null}
     {canReadApplications ? <section className="application-inventory" aria-labelledby="application-registrations-heading">
@@ -351,7 +351,7 @@ export function ApplicationsPage() {
     <section className="application-inventory" aria-labelledby="application-installations-heading">
       <header><h2 id="application-installations-heading">Network access</h2>
         {networkID && !pending ? <span>{installations.filter(item => item.enabled).length} active</span> : null}
-        {readableNetworks.length ? <FilterSelect label="Network" value={networkID} onChange={setNetworkID}>{readableNetworks.map((network: ControllerNetwork) => <option key={network.network_id} value={network.network_id}>{network.name}</option>)}</FilterSelect> : null}
+        {readableNetworks.length > 1 ? <FilterSelect label="Network" value={networkID} onChange={setNetworkID}>{readableNetworks.map((network: ControllerNetwork) => <option key={network.network_id} value={network.network_id}>{network.name}</option>)}</FilterSelect> : null}
       </header>
       {installations.length ? <ul>{installations.map(installation => <li key={installation.installation_id}>
         <Network aria-hidden="true" size={18} />

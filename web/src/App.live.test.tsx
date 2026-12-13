@@ -59,7 +59,7 @@ describe('shipped live application authorization', () => {
   it.each([
     { path: '/infrastructure', followLink: true },
     { path: '/integrations/twingate', followLink: false },
-  ])('shows Twingate under Infrastructure from $path', async ({ path, followLink }) => {
+  ])('shows Twingate under Resources from $path', async ({ path, followLink }) => {
     vi.stubEnv('MODE', 'live')
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
       const url = String(input)
@@ -78,7 +78,7 @@ describe('shipped live application authorization', () => {
     }
     expect(await screen.findByLabelText('Twingate network')).toBeVisible()
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
-    expect(within(nav).getByRole('link', { name: 'Infrastructure' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Resources' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).queryByRole('link', { name: 'Twingate' })).not.toBeInTheDocument()
   })
 
@@ -131,7 +131,7 @@ describe('shipped live application authorization', () => {
     }))
 
     renderPath('/infrastructure')
-    expect(await screen.findByRole('heading', { name: 'Infrastructure' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Network and relays' })).toBeVisible()
     expect(screen.queryByRole('heading', { name: 'Network integrations' })).not.toBeInTheDocument()
   })
 
@@ -211,25 +211,29 @@ describe('shipped live application authorization', () => {
     }))
 
     renderPath(initialPath)
+    if (pageName === 'certificates') {
+      fireEvent.click(await screen.findByText('Device certificate'))
+    }
     expect(await screen.findByText(visible)).toBeVisible()
     expect(screen.queryByText(hidden)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Record visibility')).toHaveValue('current')
     expect(screen.getByRole('option', { name: filter })).toBeInTheDocument()
     if (pageName === 'nodes') {
       expect(screen.getByText('1 of 1 shown')).toBeVisible()
-      expect(screen.getByRole('link', { name: 'Nodes' })).toHaveTextContent('1')
+      expect(screen.getByRole('link', { name: 'List' })).toHaveTextContent('1')
     }
 
     fireEvent.change(screen.getByLabelText('Record visibility'), { target: { value: 'all' } })
+    if (pageName === 'certificates') fireEvent.click(screen.getAllByText('Device certificate')[1])
     expect(await screen.findByText(hidden)).toBeVisible()
     if (pageName === 'nodes') {
       expect(screen.getByText('2 of 2 shown')).toBeVisible()
       expect(screen.getByText('Lease expired')).toBeVisible()
       expect(screen.getByRole('heading', { name: 'History' })).toBeVisible()
       expect(screen.getByText('1 inactive')).toBeVisible()
-      expect(within(screen.getByRole('region', { name: 'History' })).getByRole('link', { name: 'View' })).toHaveAttribute('href', `/nodes/${'5'.repeat(32)}`)
+      expect(within(screen.getByRole('region', { name: 'History' })).getByRole('link', { name: /^View / })).toHaveAttribute('href', `/nodes/${'5'.repeat(32)}`)
       expect(screen.queryByText('Ephemeral enrollment')).not.toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'Nodes' })).toHaveTextContent('1')
+      expect(screen.getByRole('link', { name: 'List' })).toHaveTextContent('1')
     }
   })
 
@@ -256,7 +260,9 @@ describe('shipped live application authorization', () => {
 
     renderPath('/routes/new')
     fireEvent.change(await screen.findByLabelText('Destination prefix'), { target: { value: route.prefix } })
-    fireEvent.click(screen.getByRole('button', { name: 'Assign route' }))
+    expect(screen.getByLabelText('Route through')).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('Route through'), { target: { value: nodeId } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add route' }))
 
     expect(await screen.findByRole('heading', { name: route.prefix })).toBeVisible()
     expect(screen.getByText('Approved')).toBeVisible()
@@ -347,7 +353,8 @@ describe('shipped live application authorization', () => {
       throw new Error(`Unexpected request ${path}`)
     }))
     renderPath('/access')
-    fireEvent.click(await screen.findByText('Check a private connection'))
+    fireEvent.click(await screen.findByRole('link', { name: 'Check access' }))
+    expect(await screen.findByText('Check a private connection')).toBeVisible()
     fireEvent.change(screen.getByLabelText('Source device'), { target: { value: node } })
     fireEvent.change(screen.getByLabelText('Destination IP'), { target: { value: '10.2.0.1' } })
     fireEvent.change(screen.getByLabelText('Preview a change'), { target: { value: rule } })
@@ -464,16 +471,15 @@ describe('shipped live application authorization', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     renderPath('/overview')
-    const overviewSummary = await screen.findByLabelText('Network inventory summary')
-    for (const label of ['Current nodes', 'Current routes', 'Enabled relays', 'Enabled rules']) {
-      const metric = within(overviewSummary).getByText(label).parentElement!
-      expect(within(metric).getByText('1')).toBeVisible()
-    }
+    expect(await screen.findByText('configured-node')).toBeVisible()
+    expect(screen.getByText('Device status unavailable')).toBeVisible()
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument()
     expect(screen.queryByText('Online')).not.toBeInTheDocument()
     expect(screen.queryByText('active nodes and relays')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('link', { name: /^Infrastructure$/ }))
-    expect(await screen.findByRole('heading', { name: 'Infrastructure' })).toBeVisible()
+    fireEvent.click(screen.getByRole('link', { name: 'Settings' }))
+    fireEvent.click(await screen.findByRole('link', { name: /^Network and relays/ }))
+    expect(await screen.findByRole('heading', { name: 'Network and relays' })).toBeVisible()
     expect(screen.getByText('Enabled relays')).toBeVisible()
     expect(screen.getByText('Runtime status')).toBeVisible()
     expect(screen.getByText('Not reported')).toBeVisible()
@@ -493,11 +499,12 @@ describe('shipped live application authorization', () => {
     }))
 
     renderPath('/overview')
-    const overviewSummary = await screen.findByLabelText('Network inventory summary')
-    expect(within(overviewSummary).getAllByText('—')).toHaveLength(4)
-    expect(within(overviewSummary).getAllByText('Not authorized')).toHaveLength(4)
-
-    fireEvent.click(screen.getByRole('link', { name: /^Infrastructure$/ }))
+    expect(await screen.findByText('Scoped network')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Overview' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Devices' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/devices online/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Settings' }))
+    fireEvent.click(await screen.findByRole('link', { name: /^Network and relays/ }))
     expect(await screen.findByText('Relay inventory unavailable')).toBeVisible()
     expect(screen.getByText('This administrator cannot read relay records.')).toBeVisible()
     const infrastructureSummary = screen.getByLabelText('Infrastructure summary')
@@ -527,8 +534,8 @@ describe('shipped live application authorization', () => {
     expect(screen.queryByRole('button', { name: 'Move' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Connectivity' })).not.toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Unassigned' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('link', { name: 'View' }))
-    expect(await screen.findByRole('heading', { name: 'Node detail' })).toBeVisible()
+    fireEvent.click(screen.getByRole('link', { name: /^View / }))
+    expect(await screen.findByRole('heading', { name: 'Device details' })).toBeVisible()
 
     const paths = fetchMock.mock.calls.map(([input]) => String(input))
     expect(paths.some((path) => path.includes('/network-connections'))).toBe(false)

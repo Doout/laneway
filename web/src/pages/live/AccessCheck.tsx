@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { Button, Field, FormStack } from '../../components/ui'
 import { zIdentifier, zTrafficSelector, zUint64, zUnixSeconds } from '../../generated/management-v1/generated/zod.gen'
 import { useControlPlane, type ControllerInventory } from '../../lib/control-plane'
-import { ErrorMessage, aclRuleLabel, time } from './shared'
+import { ErrorMessage, aclRuleLabel, nodeState, time } from './shared'
 
 const policy = z.object({
   configuration_epoch: zUint64,
@@ -38,7 +38,7 @@ function Decision({ label, result, inventory }: { label: string; result: z.infer
 }
 
 export function AccessCheck({ inventory }: { inventory: ControllerInventory }) {
-  const { request, captureSessionBinding, isSessionBindingCurrent } = useControlPlane()
+  const { request, hasPermission, captureSessionBinding, isSessionBindingCurrent } = useControlPlane()
   const [result, setResult] = useState<{ snapshot: ControllerInventory; check: z.infer<typeof diagnostics>; proposed?: z.infer<typeof policy> }>()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -81,14 +81,16 @@ export function AccessCheck({ inventory }: { inventory: ControllerInventory }) {
       setError(cause instanceof Error && !(cause instanceof z.ZodError) ? cause.message : 'The controller returned an invalid result.')
     } finally { setPending(false) }
   }
-  return <details className="advanced-settings">
-    <summary>Check a private connection</summary>
+  const devices = inventory.nodes.filter(node => !nodeState(node).inactive)
+  if (!devices.length) return <p>Checking access requires an active device. {inventory.network && hasPermission('enrollment.issue', inventory.network.network_id) && <Link to="/nodes/new">Add device</Link>}</p>
+  return <section className="check-access">
+    <h2>Check a private connection</h2>
     <p>Check policy and routing without contacting the service. Open the service from the device to verify the connection.</p>
     <FormStack onSubmit={checkAccess}>
       <fieldset disabled={pending} onChange={() => { setResult(undefined); setError('') }} className="traffic-fields">
         <Field label="Source device"><select required name="source">
           <option value="">Choose a device</option>
-          {inventory.nodes.map(node => <option key={node.node_id} value={node.node_id}>{node.name} · {node.ipv4_address ?? node.node_id}</option>)}
+          {devices.map(node => <option key={node.node_id} value={node.node_id}>{node.name} · {node.ipv4_address ?? node.node_id}</option>)}
         </select></Field>
         <Field label="Destination IP"><input required name="ip" autoComplete="off" /></Field>
         <Field label="Protocol"><select name="protocol"><option value="tcp">TCP</option><option value="udp">UDP</option></select></Field>
@@ -109,5 +111,5 @@ export function AccessCheck({ inventory }: { inventory: ControllerInventory }) {
         <summary>{finding.summary}</summary><p>{finding.evidence}</p><p>{finding.next_step}</p>
       </details>)}
     </div>}
-  </details>
+  </section>
 }

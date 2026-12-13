@@ -1,90 +1,57 @@
-import { Activation, FleetReports } from './Activation'
-import { Activity, ArrowRight, CheckCircle2, Clock3, FileKey2, MonitorDot, Network, Route as RouteIcon, ShieldCheck } from 'lucide-react'
-import { Button, Callout, PageHeader } from '../../components/ui'
+import { ChevronRight, FileKey2, Laptop, Plus, Route, Server } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { devicesUrl } from '../../components/InstanceNavigation'
+import { Button, PageHeader } from '../../components/ui'
 import { useControlPlane } from '../../lib/control-plane'
-import { formatControllerAuditAction } from '../audit/AuditPage'
-import { InventorySummary } from '../overview/InventorySummary'
-import { OverviewSection } from '../overview/OverviewSection'
-import { ErrorMessage, auditActor, certificateState, nodeState, routeState, time } from './shared'
+import { FleetReports } from './Activation'
+import { presenceLabel, useNodePresence } from './NodePresence'
+import { expiresSoon, nodeState, routeState, subnetRouterCapability, time } from './shared'
 
 export function OverviewPage() {
   const { inventory, inventoryPending, inventoryError, hasPermission } = useControlPlane()
-  const networkId = inventory?.network?.network_id
-  const canReadNodes = Boolean(networkId && hasPermission('node.read', networkId))
-  const canReadRoutes = Boolean(networkId && hasPermission('route.read', networkId))
-  const canReadRules = Boolean(networkId && hasPermission('acl.read', networkId))
-  const canReadRelays = Boolean(networkId && hasPermission('relay.read', networkId))
-  const canReadCertificates = Boolean(networkId && hasPermission('certificate.read', networkId))
-  const canReadAudit = hasPermission('audit.read_global') || Boolean(networkId && hasPermission('audit.read', networkId))
-  const currentNodes = inventory?.nodes.filter(node => !nodeState(node).inactive) ?? []
-  const currentRoutes = inventory?.routes.filter(route => routeState(route).actionable) ?? []
-  const enabledRules = inventory?.aclRules.filter(rule => rule.enabled) ?? []
-  const enabledRelays = inventory?.relays.filter(relay => relay.enabled) ?? []
-  const advertisedRoutes = currentRoutes.filter(route => route.state === 'advertised')
-  const invalidCertificates = inventory?.certificates.filter(certificate => certificateState(certificate).label !== 'Valid') ?? []
-  const attentionCount = (canReadRoutes ? advertisedRoutes.length : 0) + (canReadCertificates ? invalidCertificates.length : 0)
-  const recentEvents = [...(inventory?.auditEvents ?? [])].sort((left, right) => right.created_at_unix_seconds - left.created_at_unix_seconds).slice(0, 4)
-  const description = inventory?.network ? `${inventory.network.name} · ${inventory.network.ipv4_pool}` : undefined
-  const quickActions = networkId ? [
-    hasPermission('enrollment.issue', networkId) && { label: 'Add node', to: '/nodes/new', icon: MonitorDot },
-    hasPermission('route.manage', networkId) && { label: 'Assign route', to: '/routes/new', icon: RouteIcon },
-    hasPermission('acl.manage', networkId) && { label: 'Create rule', to: '/access/new', icon: ShieldCheck },
-  ].filter(action => action !== false) : []
+  const id = inventory?.network?.network_id
+  const canRead = id && hasPermission('node.read', id)
+  const { records, unavailable } = useNodePresence(canRead ? [id] : [])
+  if (!inventory || !inventory.refreshedAt || inventoryError) return <PageHeader title="Overview" description={inventoryPending ? 'Loading inventory…' : 'Inventory unavailable'} />
+  if (!id) return <PageHeader title="Overview" description="Select a network to view its devices." />
+  const devices = canRead ? inventory.nodes.filter(node => !nodeState(node).inactive) : []
+  const routes = hasPermission('route.read', id) ? inventory.routes.filter(route => routeState(route).actionable) : []
+  const pending = routes.filter(route => route.state === 'advertised')
+  const expiring = hasPermission('certificate.read', id) ? inventory.certificates.filter(cert => expiresSoon(cert)) : []
+  const online = devices.filter(device => presenceLabel(records[device.node_id], unavailable) === 'Online')
+  const affected = routes.filter(route => canRead && route.state === 'approved' && presenceLabel(records[route.node_id], unavailable) === 'Offline')
+  const heading = !canRead ? 'Overview' : !devices.length ? 'Connect your first device'
+    : unavailable ? 'Device status unavailable' : online.length + ' of ' + devices.length + (devices.length === 1 ? ' device online' : ' devices online')
+  const description = affected.length ? affected.length + (affected.length === 1 ? ' approved route depends' : ' approved routes depend') + ' on an offline device.'
+    : canRead && !devices.length ? 'Pair a Mac, enroll another device or add a server.' : undefined
 
-  return <>
-    <PageHeader title="Overview" description={description} action={quickActions.length ? <div className="button-row">{quickActions.map(({ label, to, icon: Icon }, index) => (
-      <Button key={to} to={to} variant={index === 0 ? 'primary' : 'secondary'}><Icon aria-hidden="true" size={15} />{label}</Button>
-    ))}</div> : undefined} />
-    <ErrorMessage value={inventoryError} />
-    {inventoryPending ? <p className="overview-loading" role="status">Refreshing inventory…</p> : null}
-    {inventory && inventory.networks.length > 1 && !inventory.network ? <Callout>Select a network to view its inventory.</Callout> : null}
-    {inventory ? <div className="overview-board">
-      {networkId && <InventorySummary live
-        nodes={canReadNodes ? currentNodes.length : undefined}
-        routes={canReadRoutes ? currentRoutes.length : undefined}
-        relays={canReadRelays ? enabledRelays.length : undefined}
-        rules={canReadRules ? enabledRules.length : undefined}
-        allowed={canReadRules ? enabledRules.filter(rule => rule.action === 'accept').length : undefined}
-      />}
-      <div className="overview-tools">
-        <Activation />
-        {networkId && canReadNodes ? <FleetReports key={networkId} network={networkId} /> : null}
-      </div>
-      <div className="overview-board__columns">
-        <div className="overview-board__column">
-          {canReadRoutes || canReadCertificates ? <OverviewSection id="overview-attention" title="Needs attention" count={attentionCount}>
-            {canReadRoutes && advertisedRoutes.length ? <Button className="overview-row" to="/routes" variant="quiet">
-              <Clock3 className="overview-row__warning" aria-hidden="true" size={16} />
-              <span>{advertisedRoutes.length} {advertisedRoutes.length === 1 ? 'route awaits' : 'routes await'} approval</span>
-              <ArrowRight aria-hidden="true" size={14} />
-            </Button> : null}
-            {canReadCertificates && invalidCertificates.length ? <Button className="overview-row" to="/security" variant="quiet">
-              <FileKey2 className="overview-row__warning" aria-hidden="true" size={16} />
-              <span>{invalidCertificates.length} inactive {invalidCertificates.length === 1 ? 'certificate' : 'certificates'}</span>
-              <ArrowRight aria-hidden="true" size={14} />
-            </Button> : null}
-            {!attentionCount ? <p className="overview-empty"><CheckCircle2 aria-hidden="true" size={16} />No items to review</p> : null}
-          </OverviewSection> : null}
-          <OverviewSection id="overview-networks" title="Networks" count={inventory.networks.length} action={canReadNodes ? { label: 'View networks', to: '/networks' } : undefined}>
-            {inventory.networks.length ? <ul className="overview-list">{inventory.networks.map(network => (
-              <li className="overview-row" key={network.network_id}>
-                <Network aria-hidden="true" size={16} />
-                <span><strong>{network.name}</strong><small><code>{network.ipv4_pool}</code></small></span>
-                {network.network_id === networkId ? <small>Current</small> : null}
-              </li>
-            ))}</ul> : <p className="overview-empty"><Network aria-hidden="true" size={16} />No networks</p>}
-          </OverviewSection>
-        </div>
-        {canReadAudit ? <OverviewSection id="overview-activity" title="Recent activity" action={{ label: 'Audit log', to: '/audit' }}>
-          {recentEvents.length ? <ul className="overview-list">{recentEvents.map(event => (
-            <li className="overview-row" key={event.event_id}>
-              <Activity aria-hidden="true" size={16} />
-              <span><strong>{formatControllerAuditAction(event.action)}</strong><small>{auditActor(event)}</small></span>
-              <time dateTime={new Date(event.created_at_unix_seconds * 1000).toISOString()}>{time(event.created_at_unix_seconds)}</time>
-            </li>
-          ))}</ul> : <p className="overview-empty"><Activity aria-hidden="true" size={16} />No activity</p>}
-        </OverviewSection> : null}
-      </div>
-    </div> : null}
-  </>
+  return <div className="instance-overview">
+    <PageHeader title={heading} description={description} action={hasPermission('enrollment.issue', id) ?
+      <Button variant="primary" to="/nodes/new"><Plus size={16} />Add device</Button> : undefined} />
+    <section className="attention-list">
+      <h2>Needs attention</h2>
+      {canRead && <FleetReports key={id} network={id} alertsOnly />}
+      {pending.length > 0 && <Link className="instance-row" to="/routes?view=review">
+        <Route size={18} /><span><strong>{pending.length === 1 ? '1 route needs approval' : pending.length + ' routes need approval'}</strong></span><ChevronRight size={16} />
+      </Link>}
+      {expiring.length > 0 && <Link className="instance-row" to="/security?view=expiring">
+        <FileKey2 size={18} /><span><strong>{expiring.length === 1 ? '1 certificate expires' : expiring.length + ' certificates expire'} within 30 days</strong>
+        <small>Next expiry · {time(Math.min(...expiring.map(cert => cert.not_after_unix_seconds)))}</small></span><ChevronRight size={16} />
+      </Link>}
+    </section>
+    {devices.length > 0 && <section>
+      <div className="list-heading"><h2>Devices</h2><Link to={devicesUrl}>View all devices</Link></div>
+      {devices.slice(0, 8).map(device => {
+        const record = records[device.node_id]
+        const count = routes.filter(route => route.node_id === device.node_id && route.state === 'approved').length
+        const Icon = count || device.enabled_capabilities & subnetRouterCapability ? Server : Laptop
+        return <Link key={device.node_id} className="instance-row" to={'/nodes/' + device.node_id}>
+          <Icon size={18} /><span><strong>{device.name || 'Unnamed device'}</strong>
+            <small>{record?.last_seen_unix_seconds ? 'Last seen ' + time(record.last_seen_unix_seconds) : unavailable ? 'Last contact unknown' : 'No heartbeat recorded'}
+              {count > 0 && ' · ' + count + (count === 1 ? ' approved route' : ' approved routes')}</small>
+          </span><span className="row-state">{presenceLabel(record, unavailable)}</span><ChevronRight size={16} />
+        </Link>
+      })}
+    </section>}
+  </div>
 }

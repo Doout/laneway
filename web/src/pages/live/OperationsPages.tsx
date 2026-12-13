@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Network, Plug, RadioTower } from 'lucide-react'
 import { Button, Field, FormStack, PageHeader, RecordList, ResourceLink, SearchField, Status } from '../../components/ui'
 import { useControlPlane } from '../../lib/control-plane'
-import { ErrorMessage, Missing, VisibilityToolbar, certificateState, time, type RecordVisibility } from './shared'
+import { ErrorMessage, Missing, VisibilityToolbar, certificateState, expiresSoon, time, type RecordVisibility } from './shared'
 import './operations.css'
 
 export function InfrastructurePage() {
@@ -18,7 +18,7 @@ export function InfrastructurePage() {
 
   return (
     <div className="operations-page">
-      <PageHeader title="Infrastructure" action={canRegisterRelay ? <Button to="/infrastructure/relays/new" variant="primary"><RadioTower aria-hidden="true" size={16} />Register relay</Button> : undefined} />
+      <PageHeader title="Network and relays" action={canRegisterRelay ? <Button to="/infrastructure/relays/new" variant="primary"><RadioTower aria-hidden="true" size={16} />Register relay</Button> : undefined} />
       <div className="operations-workspace">
         <section className="operations-group" aria-labelledby="relay-inventory-title">
           <header className="operations-group-heading"><h2 id="relay-inventory-title">Relays</h2></header>
@@ -178,12 +178,15 @@ export function SecurityPage() {
   const [visibility, setVisibility] = useState<RecordVisibility>('current')
   const [query, setQuery] = useState('')
   const now = Math.floor(Date.now() / 1000)
-  const expiresBy = now + 30 * 24 * 60 * 60
+  const [params, setParams] = useSearchParams()
+  const device = params.get('device')
+  const expiringOnly = params.get('view') === 'expiring'
+  const names = new Map(inventory?.nodes.map(node => [node.node_id, node.name]))
   const records = (inventory?.certificates ?? []).map((certificate) => ({ certificate, state: certificateState(certificate, now) }))
   const normalizedQuery = query.trim().toLowerCase()
-  const visibleRecords = records.filter(({ certificate, state }) => (visibility === 'all' || state.label === 'Valid') && (!normalizedQuery || [certificate.serial, certificate.certificate_id, certificate.node_id].some((value) => value.toLowerCase().includes(normalizedQuery))))
+  const visibleRecords = records.filter(({ certificate, state }) => (!expiringOnly || expiresSoon(certificate, now)) && (!device || device === certificate.node_id) && (visibility === 'all' || state.label === 'Valid') && (!normalizedQuery || [names.get(certificate.node_id) ?? '', certificate.serial, certificate.certificate_id, certificate.node_id].some((value) => value.toLowerCase().includes(normalizedQuery))))
   const validRecords = records.filter(({ state }) => state.label === 'Valid')
-  const expiringSoon = validRecords.filter(({ certificate }) => certificate.not_after_unix_seconds <= expiresBy)
+  const expiringSoon = validRecords.filter(({ certificate }) => expiresSoon(certificate, now))
 
   async function revoke(networkId: string, serial: string) {
     const reason = window.prompt('Revocation reason')
@@ -198,10 +201,10 @@ export function SecurityPage() {
 
   return (
     <div className="operations-page operations-security">
-      <PageHeader title="Security" />
+      <PageHeader title="Certificates" action={<Button variant="quiet" to="/settings">Settings</Button>} />
+      {(expiringOnly || device) && <p>{expiringOnly ? 'Expiring within 30 days' : names.get(device ?? '') ?? 'Selected device'} <Button variant="quiet" onClick={() => setParams({})}>Clear filter</Button></p>}
       <ErrorMessage value={error} />
-      <section className="operations-group" aria-labelledby="certificate-inventory-title">
-        <header className="operations-group-heading"><h2 id="certificate-inventory-title">Certificates</h2></header>
+      <section className="operations-group" aria-label="Certificate inventory">
         <div className="operations-inventory-facts" role="group" aria-label="Certificate summary">
           <span><strong>{validRecords.length}</strong> valid</span>
           <span className={expiringSoon.length ? 'operations-warning' : undefined}><strong>{expiringSoon.length}</strong> expiring within 30 days</span>
@@ -209,20 +212,20 @@ export function SecurityPage() {
           <span><strong>{records.filter(({ state }) => state.label === 'Expired').length}</strong> expired</span>
         </div>
         <VisibilityToolbar value={visibility} onChange={setVisibility} currentLabel="Valid only" visible={visibleRecords.length} total={records.length}>
-          <SearchField label="Search certificates" placeholder="Search serial, certificate, or node ID" value={query} onChange={setQuery} />
+          <SearchField label="Search certificates" placeholder="Search serial, certificate or device ID" value={query} onChange={setQuery} />
         </VisibilityToolbar>
         <div className="operations-certificate-list">
           {visibleRecords.length ? visibleRecords.map(({ certificate, state }) => {
-            const expiring = state.label === 'Valid' && certificate.not_after_unix_seconds <= expiresBy
+            const expiring = state.label === 'Valid' && expiresSoon(certificate, now)
             return <details key={certificate.certificate_id}>
               <summary>
                 <ChevronRight aria-hidden="true" size={15} />
-                <span className="operations-certificate-identity"><code>{certificate.serial}</code><small>Node <code>{certificate.node_id}</code></small></span>
+                <span className="operations-certificate-identity"><strong>{names.get(certificate.node_id) || 'Device certificate'}</strong></span>
                 <span className="operations-certificate-expiry"><small>Valid until</small> {time(certificate.not_after_unix_seconds)}</span>
                 <Status tone={expiring ? 'warning' : state.tone}>{expiring ? 'Expiring soon' : state.label}</Status>
               </summary>
               <div className="operations-certificate-detail">
-                <RecordList rows={[['Certificate ID', <code>{certificate.certificate_id}</code>], ['Valid from', time(certificate.not_before_unix_seconds)]]} />
+                <RecordList rows={[['Serial', <code>{certificate.serial}</code>], ['Device ID', <code>{certificate.node_id}</code>], ['Certificate ID', <code>{certificate.certificate_id}</code>], ['Valid from', time(certificate.not_before_unix_seconds)]]} />
                 {state.label !== 'Revoked' && hasPermission('certificate.revoke', certificate.network_id) ? <div className="operations-record-actions"><Button variant="danger" onClick={() => void revoke(certificate.network_id, certificate.serial)}>Revoke certificate</Button></div> : null}
               </div>
             </details>

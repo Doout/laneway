@@ -1,5 +1,6 @@
+import { InstanceTabs } from '../../components/InstanceNavigation'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { Button, Field, FormStack, PageHeader, SearchField, Section, Status } from '../../components/ui'
 import { zAccessResource, zAccessService, zCreateAccessResourceRequest, zCreateAccessServiceRequest, zIdentifier, zUnixSeconds } from '../../generated/management-v1/generated/zod.gen'
@@ -63,7 +64,9 @@ function Catalog({ inventory, network }: { inventory: ControllerInventory; netwo
   const [protocol, setProtocol] = useState('tcp')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const [query, setQuery] = useState('')
+  const [params, setParams] = useSearchParams()
+  const query = params.get('q') ?? ''
+  const setQuery = (q: string) => setParams(q ? { q } : {}, { replace: true })
   const [adding, setAdding] = useState(false)
   const canEdit = hasPermission('acl.manage', network)
   const nodes = inventory.nodes.filter(item => !nodeState(item).inactive)
@@ -120,10 +123,9 @@ function Catalog({ inventory, network }: { inventory: ControllerInventory; netwo
     }
   }
   return <div className="people-record">
-    <PageHeader title="Resources and services" action={<Button to="/access">Back to access</Button>} />
-    <p>A resource identifies the destination. A service limits the traffic. Choose both when granting access to a person or team.</p>
+    <PageHeader title="Resources" action={canEdit && !adding && <Button variant="primary" onClick={() => { setAdding(true); setError('') }}>Add resource or service</Button>} />
+    <InstanceTabs group="resources" />
     <ErrorMessage value={error} />
-    {canEdit && !adding && <Button variant="primary" onClick={() => { setAdding(true); setError('') }}>Add resource or service</Button>}
     {canEdit && adding && <FormStack onSubmit={create}>
       <Field label="Type"><select disabled={pending} value={kind} onChange={event => setKind(event.target.value as typeof kind)}>
         <option value="node">Enrolled node</option><option value="prefix">Private address range</option><option value="service">Service</option>
@@ -153,7 +155,7 @@ function Catalog({ inventory, network }: { inventory: ControllerInventory; netwo
     {(['resources', 'services'] as const).map(type => {
       const visible = targets.filter(item => item.type === type && `${item.name} ${item.detail}`.toLowerCase().includes(query.trim().toLowerCase()))
       return <Section key={type} title={type === 'resources' ? 'Resources' : 'Services'} meta={String(visible.length)}>
-        {!visible.length && <p>No matching {type}.</p>}
+        {!visible.length && <p>{query ? 'No matching ' + type + '.' : type === 'resources' ? 'No local resources. Add a device or private destination.' : 'No services. Define the protocol and ports a person can use.'}</p>}
         {visible.map(item => <div key={item.id} className="access-grant-row">
           <span><strong>{item.name}</strong><small>{item.detail}</small>
             <Status tone="muted">{item.enabled ? 'Enabled' : 'Disabled'}</Status>

@@ -5,7 +5,7 @@ import { TwingatePage } from './TwingatePage'
 
 const request = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/control-plane', () => ({
-  useControlPlane: () => ({ request, inventory: { networks: [{ network_id: 'lab', name: 'Lab network' }], nodes: [] } }),
+  useControlPlane: () => ({ request, hasPermission: () => false, inventory: { networks: [{ network_id: 'lab', name: 'Lab network' }], nodes: [] } }),
 }))
 
 const saved = { tenant: 'team', verified_at_unix_seconds: 1_700_000_000 }

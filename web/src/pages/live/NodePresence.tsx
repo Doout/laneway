@@ -5,11 +5,12 @@ import { Status } from '../../components/ui'
 import { time } from './shared'
 
 export function useNodePresence(networkIds: string[]) {
-  const { request } = useControlPlane()
+  const { request, inventory } = useControlPlane()
   const [records, setRecords] = useState<Record<string, NodeLocation>>({})
   const [unavailable, setUnavailable] = useState(true)
   const key = networkIds.join(',')
   useEffect(() => {
+    if (!key) return
     let active = true
     let pending = false
     const refresh = async () => {
@@ -24,15 +25,23 @@ export function useNodePresence(networkIds: string[]) {
     void refresh()
     const interval = setInterval(() => { void refresh() }, 15000)
     return () => { active = false; clearInterval(interval) }
-  }, [key, request])
+  }, [key, request, inventory?.refreshedAt])
   return { records, unavailable }
 }
 
-export function NodePresence({ record, unavailable }: { record?: NodeLocation; unavailable: boolean }) {
-  const recent = record?.last_seen_unix_seconds && Date.now() / 1000 - record.last_seen_unix_seconds < 360
-  const online = record?.online && recent
-  return <><Status tone={unavailable ? 'muted' : online ? 'positive' : 'muted'}>{unavailable ? 'Status unavailable' : online ? 'Online' : record?.last_seen_unix_seconds || record?.identity_active === false ? 'Offline' : 'No heartbeat'}</Status>
+export function presenceLabel(record?: NodeLocation, unavailable = false, now = Date.now() / 1000) {
+  if (unavailable) return 'Status unavailable'
+  if (record?.identity_active === false) return 'Offline'
+  if (!record?.last_seen_unix_seconds) return 'No heartbeat'
+  const age = now - record.last_seen_unix_seconds
+  if (!Number.isFinite(age) || age < 0 || typeof record.online !== 'boolean') return 'Status unavailable'
+  return record.online && age < 360 ? 'Online' : 'Offline'
+}
+
+export function NodePresence({ record, unavailable, compact }: { record?: NodeLocation; unavailable: boolean; compact?: boolean }) {
+  const label = presenceLabel(record, unavailable)
+  return <><Status tone={label === 'Online' ? 'positive' : 'muted'}>{label}</Status>
     {record?.identity_active === false && <small>Node credentials inactive</small>}
     <small>{record?.last_seen_unix_seconds ? `Last seen ${time(record.last_seen_unix_seconds)}` : 'No authenticated report yet'}</small>
-    {record?.public_ip && <small>Public IP <code>{record.public_ip}</code></small>}</>
+    {!compact && record?.public_ip && <small>Public IP <code>{record.public_ip}</code></small>}</>
 }
