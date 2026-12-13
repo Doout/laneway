@@ -38,7 +38,7 @@ function Decision({ label, result, inventory }: { label: string; result: z.infer
 }
 
 export function AccessCheck({ inventory }: { inventory: ControllerInventory }) {
-  const { request, captureSessionBinding, isSessionBindingCurrent } = useControlPlane()
+  const { request, hasPermission, captureSessionBinding, isSessionBindingCurrent } = useControlPlane()
   const [result, setResult] = useState<{ snapshot: ControllerInventory; check: z.infer<typeof diagnostics>; proposed?: z.infer<typeof policy> }>()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -81,6 +81,8 @@ export function AccessCheck({ inventory }: { inventory: ControllerInventory }) {
       setError(cause instanceof Error && !(cause instanceof z.ZodError) ? cause.message : 'The controller returned an invalid result.')
     } finally { setPending(false) }
   }
+  const devices = inventory.nodes.filter(node => !nodeState(node).inactive)
+  if (!devices.length) return <p>Checking access requires an active device. {inventory.network && hasPermission('enrollment.issue', inventory.network.network_id) && <Link to="/nodes/new">Add device</Link>}</p>
   return <section className="check-access">
     <h2>Check a private connection</h2>
     <p>Check policy and routing without contacting the service. Open the service from the device to verify the connection.</p>
@@ -88,7 +90,7 @@ export function AccessCheck({ inventory }: { inventory: ControllerInventory }) {
       <fieldset disabled={pending} onChange={() => { setResult(undefined); setError('') }} className="traffic-fields">
         <Field label="Source device"><select required name="source">
           <option value="">Choose a device</option>
-          {inventory.nodes.filter(node => !nodeState(node).inactive).map(node => <option key={node.node_id} value={node.node_id}>{node.name} · {node.ipv4_address ?? node.node_id}</option>)}
+          {devices.map(node => <option key={node.node_id} value={node.node_id}>{node.name} · {node.ipv4_address ?? node.node_id}</option>)}
         </select></Field>
         <Field label="Destination IP"><input required name="ip" autoComplete="off" /></Field>
         <Field label="Protocol"><select name="protocol"><option value="tcp">TCP</option><option value="udp">UDP</option></select></Field>

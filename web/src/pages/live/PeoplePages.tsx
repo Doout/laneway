@@ -58,7 +58,7 @@ export function UsersPage() {
       <SearchField label="Search users" placeholder="Search name or user ID" value={query} onChange={setQuery} />
     </VisibilityToolbar>}
     {visibleRecords.length ? <ul className="people-entries" aria-label="Users">{visibleRecords.map(user => <DirectoryRow key={user.user_id} to={`/users/${user.user_id}`} name={user.name} id={user.user_id}>
-      <span>{canReadNodes ? countLabel((inventory?.nodes ?? []).filter(node => node.user_id === user.user_id && !nodeState(node).inactive).length, 'node') : 'Node count unavailable'}</span>
+      <span>{canReadNodes ? countLabel((inventory?.nodes ?? []).filter(node => node.user_id === user.user_id && !nodeState(node).inactive).length, 'device') : 'Device count unavailable'}</span>
       <span>{countLabel((inventory?.accessMemberships ?? []).filter(member => member.user_id === user.user_id).length, 'team')}</span>
       <Status tone={user.enabled ? 'positive' : 'muted'}>{user.enabled ? 'Enabled' : 'Disabled'}</Status>
     </DirectoryRow>)}</ul> : <p className="inline-empty">{records.length ? 'No users match this view.' : 'No people yet. Add a person to pair a Mac or grant access.'}</p>}

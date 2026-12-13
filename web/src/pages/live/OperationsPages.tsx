@@ -204,8 +204,7 @@ export function SecurityPage() {
       <PageHeader title="Certificates" action={<Button variant="quiet" to="/settings">Settings</Button>} />
       {(expiringOnly || device) && <p>{expiringOnly ? 'Expiring within 30 days' : names.get(device ?? '') ?? 'Selected device'} <Button variant="quiet" onClick={() => setParams({})}>Clear filter</Button></p>}
       <ErrorMessage value={error} />
-      <section className="operations-group" aria-labelledby="certificate-inventory-title">
-        <header className="operations-group-heading"><h2 id="certificate-inventory-title">Certificates</h2></header>
+      <section className="operations-group" aria-label="Certificate inventory">
         <div className="operations-inventory-facts" role="group" aria-label="Certificate summary">
           <span><strong>{validRecords.length}</strong> valid</span>
           <span className={expiringSoon.length ? 'operations-warning' : undefined}><strong>{expiringSoon.length}</strong> expiring within 30 days</span>
@@ -213,7 +212,7 @@ export function SecurityPage() {
           <span><strong>{records.filter(({ state }) => state.label === 'Expired').length}</strong> expired</span>
         </div>
         <VisibilityToolbar value={visibility} onChange={setVisibility} currentLabel="Valid only" visible={visibleRecords.length} total={records.length}>
-          <SearchField label="Search certificates" placeholder="Search serial, certificate, or node ID" value={query} onChange={setQuery} />
+          <SearchField label="Search certificates" placeholder="Search serial, certificate or device ID" value={query} onChange={setQuery} />
         </VisibilityToolbar>
         <div className="operations-certificate-list">
           {visibleRecords.length ? visibleRecords.map(({ certificate, state }) => {

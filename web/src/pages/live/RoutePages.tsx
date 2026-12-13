@@ -39,7 +39,7 @@ export function RoutesPage() {
       <button key={option.id} type="button" aria-pressed={purpose === option.id} onClick={() => setPurpose(option.id)}>{option.label}<small>{option.count}</small></button>
     ))}</div>
     <section className="traffic-list" aria-label="Route inventory">
-      <VisibilityToolbar value={visibility} onChange={setVisibility} currentLabel="Current only" visible={visibleRecords.length} total={records.length}><SearchField label="Search routes" placeholder="Search destination or node" value={query} onChange={setQuery} /></VisibilityToolbar>
+      <VisibilityToolbar value={visibility} onChange={setVisibility} currentLabel="Current only" visible={visibleRecords.length} total={records.length}><SearchField label="Search routes" placeholder="Search destination or device" value={query} onChange={setQuery} /></VisibilityToolbar>
       {visibleRecords.length ? <>
         <div className="traffic-list__head" aria-hidden="true"><span>Destination</span><span>Forwarding device</span><span>State</span></div>
         <ul>{visibleRecords.map((route) => {

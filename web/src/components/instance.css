@@ -34,6 +34,9 @@
 .instance-tabs { display: flex; flex-wrap: wrap; gap: 6px 20px; border-bottom: 1px solid var(--border); margin: 0 0 20px; }
 .instance-tabs a { font-size: .855rem; color: var(--muted); font-weight: 530; padding: 8px 1px 10px; border-bottom: 2px solid transparent; }
 .instance-tabs a[aria-current], .instance-tabs a:hover { color: var(--primary); border-color: currentColor; }
+.check-access fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.instance-shell .people-record > .search-field { margin-bottom: 16px; }
+.instance-shell .people-record > .section .section__header > div { display: flex; align-items: baseline; gap: 8px; }
 .instance-shell .network-nodes { box-shadow: none; border: 0; }
 .instance-shell .network-nodes .toolbar { flex-wrap: wrap; gap: 8px; }
 .instance-shell .network-workspace-page .activation { border-top: 1px solid var(--border); padding-inline: 0; margin-top: 20px; }

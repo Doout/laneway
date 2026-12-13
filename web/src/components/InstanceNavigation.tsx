@@ -17,11 +17,11 @@ export function useInstanceNavigation() {
   const primary: Item[] = []
   if (hasPermission('network.list')) {
     primary.push({ label: 'Overview', to: '/overview', icon: LayoutDashboard })
-    settings.push({ label: 'Network and relays', to: '/infrastructure', icon: Server, hint: 'Address pools, relay configuration and health' })
+    settings.push({ label: 'Network and relays', to: '/infrastructure', icon: Server, hint: 'Current network and registered relays' })
   }
   if (can('node.read')) {
     primary.push({ label: 'Devices', to: devicesUrl, icon: Monitor })
-    settings.push({ label: 'Networks', to: '/networks', icon: Network, hint: 'View networks and their address pools' })
+    settings.push({ label: 'Networks', to: '/networks', icon: Network, hint: 'Address pools for all networks' })
   }
   if (can('acl.read')) {
     primary.push({ label: 'People', to: '/users', icon: Users })
@@ -38,7 +38,7 @@ export function useInstanceNavigation() {
   if (resources.length) primary.push({ label: 'Resources', to: resources[0].to, icon: Boxes })
   if (access.length) primary.push({ label: 'Access', to: access[0].to, icon: ShieldCheck })
   if (hasPermission('audit.read_global') || can('audit.read')) primary.push({ label: 'Activity', to: '/audit', icon: ScrollText })
-  if (can('certificate.read')) settings.push({ label: 'Certificates', to: '/security', icon: FileKey2, hint: 'Expiration dates, renewal and revocation history' })
+  if (can('certificate.read')) settings.push({ label: 'Certificates', to: '/security', icon: FileKey2, hint: 'Expiration dates and revocations' })
   if (hasPermission('application.read') || can('application_installation.read')) {
     settings.push({ label: 'Applications', to: '/applications', icon: AppWindow, hint: 'Registrations and installed applications' })
   }
