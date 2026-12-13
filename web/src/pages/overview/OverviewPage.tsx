@@ -1,10 +1,10 @@
-import { Activity, ArrowRight, CheckCircle2, Clock3, MonitorDot } from 'lucide-react'
+import { Activity, ArrowRight, CheckCircle2, Clock3, MonitorDot, Plus } from 'lucide-react'
 import { Button, Callout, PageHeader, Status } from '../../components/ui'
 import { useControlPlane } from '../../lib/control-plane'
 import { useInfrastructureState } from '../../lib/infrastructure-state'
 import { controllerNodes, isPendingControllerRoute } from '../../lib/live-records'
 import { persistedAccessRules, persistedNodes, persistedRoutes } from '../../lib/persisted-demo-state'
-import { SummaryStrip } from '../live/shared'
+import { InventorySummary } from './InventorySummary'
 import { OverviewSection } from './OverviewSection'
 
 const attempts = [
@@ -29,16 +29,15 @@ export function OverviewPage() {
   const ruleCount = live ? inventory?.aclRules.filter(rule => rule.enabled).length ?? 0 : demoRules.filter(rule => rule.state === 'Enabled').length
 
   return <>
-    <PageHeader title="Overview" description={inventory?.network?.name} />
+    <PageHeader title="Overview" description={inventory?.network?.name} action={!live && <div className="button-row">
+      <Button to="/nodes/new" variant="primary"><Plus size={15} aria-hidden="true" />Add node</Button>
+      <Button to="/routes/new">Assign route</Button>
+      <Button to="/access/new">Create rule</Button>
+    </div>} />
     {inventoryError ? <Callout tone="danger">{inventoryError}</Callout> : null}
     {inventoryPending ? <p className="overview-loading" role="status">Refreshing inventory…</p> : null}
     {!live || inventory ? <div className="overview-board">
-      <SummaryStrip label="Network inventory summary" items={[
-        { label: 'Current nodes', value: currentNodes.length },
-        { label: 'Routes', value: routeCount },
-        { label: 'Enabled relays', value: relayCount },
-        { label: 'Enabled rules', value: ruleCount },
-      ]} />
+      <InventorySummary live={live} nodes={currentNodes.length} routes={routeCount} relays={relayCount} rules={ruleCount} />
       <div className="overview-board__columns">
         <div className="overview-board__column">
           <OverviewSection id="overview-attention" title="Needs attention" count={attentionCount}>

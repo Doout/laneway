@@ -1,10 +1,11 @@
-import { AppWindow, LayoutDashboard, LogOut, Network, RadioTower, RefreshCw, RotateCw, Route, ScrollText, ShieldCheck, Users } from 'lucide-react'
+import { AppWindow, MonitorDot, Server, LayoutDashboard, LogOut, Network, RadioTower, RefreshCw, RotateCw, Route, ScrollText, ShieldCheck, Users } from 'lucide-react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import { isNetworkScopedAdministratorPermission, useControlPlane, type AdministratorPermission } from '../lib/control-plane'
 import { ThemeToggle } from './Theme'
 import { MobileNavigation } from './MobileNavigation'
+import { QuickFind } from './QuickFind'
 import { BrandMark } from './BrandMark'
 import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs'
 
@@ -14,7 +15,7 @@ const navigation: Array<{ group: 'Workspace' | 'Network' | 'Operations'; label: 
   { group: 'Network', label: 'People', to: '/users', activePrefixes: ['/users', '/teams'], icon: Users, permission: 'acl.read' },
   { group: 'Network', label: 'Routes', to: '/routes', icon: Route, permission: 'route.read' },
   { group: 'Network', label: 'Access', to: '/access', icon: ShieldCheck, permission: 'acl.read' },
-  { group: 'Operations', label: 'Infrastructure', to: '/infrastructure', icon: Network, permission: 'network.list' },
+  { group: 'Operations', label: 'Infrastructure', to: '/infrastructure', activePrefixes: ['/infrastructure', '/integrations'], icon: Server, permission: 'network.list' },
   { group: 'Operations', label: 'Applications', to: '/applications', icon: AppWindow, permission: 'application.read' },
   { group: 'Operations', label: 'Security', to: '/security', icon: RadioTower, permission: 'certificate.read' },
   { group: 'Operations', label: 'Audit', to: '/audit', icon: ScrollText, permission: 'audit.read' },
@@ -34,6 +35,13 @@ export function ControllerAppShell() {
     if (!isNetworkScopedAdministratorPermission(item.permission)) return hasPermission(item.permission)
     return Boolean(networkId && hasPermission(item.permission, networkId))
   })
+
+  const searchableNodes = inventory && networkId && hasPermission('node.read', networkId)
+    ? inventory.nodes.map(node => ({ label: node.name || node.node_id, icon: MonitorDot, to: `/nodes/${node.node_id}`, kind: 'Node' }))
+    : []
+  const searchablePeople = inventory && networkId && hasPermission('acl.read', networkId)
+    ? inventory.accessUsers.map(user => ({ label: user.name, icon: Users, to: `/users/${user.user_id}`, kind: 'Person' }))
+    : []
 
   useEffect(() => {
     document.documentElement.scrollTop = 0
@@ -84,16 +92,23 @@ export function ControllerAppShell() {
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <Link to="/overview" className="wordmark" aria-label="Laneway overview"><BrandMark /><span>Laneway</span></Link>
+      <Link to="/overview" className="wordmark" aria-label="Laneway overview"><BrandMark /><span>Laneway <small>Instance</small></span></Link>
       {navigationMenu}
-      {inventory ? <div className="sidebar-environment"><span className="sidebar-environment__icon"><Network aria-hidden="true" size={17} /></span><span><strong>{inventory.networks.length} {inventory.networks.length === 1 ? 'Network' : 'Networks'}</strong></span></div> : null}
+      {inventory && <div className="sidebar-environment">
+        <span className="sidebar-environment__icon"><Network aria-hidden="true" size={17} /></span>
+        <span>
+          <strong>{inventory.network?.name}</strong>
+          <small>{inventory.networks.length} {inventory.networks.length === 1 ? 'Network' : 'Networks'}</small>
+        </span>
+      </div>}
     </aside>
     <div className="app-frame">
       <header className="command-bar">
         <MobileNavigation account={accountControls}>{navigationMenu}</MobileNavigation>
         <WorkspaceBreadcrumbs live />
         <div className="command-bar__tools">
-          <div className={clsx('inventory-health', inventoryError && 'is-error')} role="status" title={inventoryError || undefined}><span aria-hidden="true" />{inventoryStatus}</div>
+          <QuickFind items={[...visibleNavigation, ...searchableNodes, ...searchablePeople]} />
+          <div className={clsx('inventory-health', inventoryError && 'is-error', (inventoryPending || !inventory) && 'is-pending')} role="status" title={inventoryError || undefined}><span aria-hidden="true" />{inventoryStatus}</div>
           <button className="refresh-button" type="button" onClick={() => void refresh()} disabled={inventoryPending} aria-label="Refresh controller inventory"><RefreshCw aria-hidden="true" size={15} /></button>
           <ThemeToggle />
           <div className="command-bar__account">{accountControls}</div>

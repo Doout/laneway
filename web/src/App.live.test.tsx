@@ -14,6 +14,33 @@ function renderPath(path: string) { return render(<ControlPlaneProvider><MemoryR
 describe('shipped live application authorization', () => {
   afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
+  it('redeems a setup invite only when the new administrator submits the form', async () => {
+    vi.stubEnv('MODE', 'live')
+    const grant = 'a'.repeat(43)
+    let complete = false
+    const requests = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input)
+      if (path.endsWith('/auth/session')) return Promise.resolve(response({}, 401))
+      if (path.endsWith('/auth/state')) return Promise.resolve(response({ state: complete ? 'sign_in' : 'bootstrap_required' }))
+      if (path === '/v1/admin/auth/bootstrap') {
+        expect(init?.method).toBe('POST')
+        expect(JSON.parse(String(init?.body))).toEqual({ username: 'new-owner', password: 'fixture-owner-password', grant })
+        complete = true
+        return Promise.resolve(new Response(null, { status: 204 }))
+      }
+      throw new Error(`Unexpected request ${path}`)
+    })
+    vi.stubGlobal('fetch', requests)
+    renderPath('/setup#invite=' + grant)
+    await screen.findByRole('heading', { name: 'Set up your administrator account' })
+    expect(requests.mock.calls.some(([input]) => String(input).endsWith('/auth/bootstrap'))).toBe(false)
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'new-owner' } })
+    fireEvent.change(screen.getByLabelText('Password', { exact: true }), { target: { value: 'fixture-owner-password' } })
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'fixture-owner-password' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create administrator account' }))
+    expect(await screen.findByRole('heading', { name: 'Sign in to Laneway' })).toBeVisible()
+  })
+
   it('denies a direct mutation route and omits unrelated navigation', async () => {
     vi.stubEnv('MODE', 'live')
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {

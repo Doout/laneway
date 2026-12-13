@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Activity, ChevronDown, Unplug } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { z } from 'zod'
 import { Button, SearchField, Status } from '../../components/ui'
@@ -19,17 +20,17 @@ export function Activation() {
   const enrolled = nodes.filter(node => users.some(user => node.user_id === user.user_id))
   const grants = inventory.accessGrants.length + inventory.resourceGrants.length
   const steps = [
-    ['Check controller readiness', 'Signed in. Run sudo laneway control readiness on the controller host to check the deployment.'],
+    ['Check controller readiness', 'On the controller host, run sudo laneway control readiness.'],
     ['Choose a network', inventory.network?.name ?? 'Add a network with an unused address range.', hasPermission('network.create') && hasPermission('node.read') && '/networks'],
     ['Check the relay', hasPermission('relay.read', id) ? `${inventory.relays.filter(relay => relay.enabled).length} enabled. Check the relay on the host before testing a client.` : 'Relay inventory unavailable.', hasPermission('relay.read', id) && '/infrastructure'],
     ['Enroll a Connector', hasPermission('node.read', id) ? `${routers.length} enrolled with subnet routing permission. Choose a host that can reach the private service.` : 'Node inventory unavailable.', hasPermission('node.read', id) && '/networks?view=nodes'],
     ['Assign a private route', hasPermission('route.read', id) && hasPermission('node.read', id) ? `${routes.length} approved on enrolled routers. Assign only the prefix the service needs.` : 'Route inventory unavailable.', hasPermission('route.manage', id) && '/routes/new'],
-    ['Grant access', hasPermission('acl.read', id) ? `${grants} user or team grants. Check the intended person, service and matching traffic rules.` : 'Access inventory unavailable.', hasPermission('acl.read', id) && '/users'],
+    ['Grant access', hasPermission('acl.read', id) ? `${grants} user or team grants. Check who can reach each service and which traffic rules apply.` : 'Access inventory unavailable.', hasPermission('acl.read', id) && '/users'],
     ['Enroll a device', hasPermission('node.read', id) && hasPermission('acl.read', id) ? `${enrolled.length} devices assigned to enabled users. In People, select a user and choose Enroll node.` : 'Device ownership unavailable.', hasPermission('acl.read', id) && '/users'],
-    ['Verify access on the device', 'Use Check a private connection in Access to review policy and routing. Connect from the device and open the private service to verify the response.', hasPermission('acl.read', id) && hasPermission('node.read', id) && '/access'],
+    ['Verify access on the device', 'In Access, choose Check a private connection. Then open the service from the device.', hasPermission('acl.read', id) && hasPermission('node.read', id) && '/access'],
   ] as const
   return <details className="activation" open={!id || (hasPermission('node.read', id) && !nodes.length)}>
-    <summary>Set up a private connection</summary>
+    <summary><Unplug size={17} aria-hidden="true" />Set up a private connection<ChevronDown size={16} aria-hidden="true" /></summary>
     <ol>{steps.slice(0, id ? steps.length : 2).map(([label, hint, path]) => <li key={label}>
       {path ? <Link to={path}>{label}</Link> : <strong>{label}</strong>}
       <p>{hint}</p>
@@ -95,27 +96,34 @@ export function FleetReports({ network }: { network: string }) {
   const active = alerts?.filter(alert => alert.state !== 'resolved') ?? []
   const search = query.trim().toLowerCase()
   return <details className="activation">
-    <summary>Endpoint reports · {reports ? `${reports.filter(item => currentReport(item, now)).length} current` : 'Unavailable'} · {alerts ? `${active.length} open alerts` : 'Alerts unavailable'}</summary>
-    <SearchField label="Find a device or alert" placeholder="Device name, ID or alert" value={query} onChange={setQuery} />
-    {error && <p role="alert">{error}</p>}
-    {versions.size > 1 && <p>Devices report different software versions. Check the installed versions before upgrading.</p>}
-    {(reports?.length === 1000 || alerts?.length === 500) && <p>This snapshot may omit devices or alerts. It shows up to 1,000 devices and 500 alerts.</p>}
-    {active.filter(alert => `${alert.node_id} ${alert.summary}`.toLowerCase().includes(search)).map(alert => <article key={alert.alert_id}>
-      <Link to={`/nodes/${alert.node_id}`}>{alert.summary}</Link>
-      <p>{alert.state} · {time(alert.updated_at)}</p>
-      {alert.state === 'open' && hasPermission('node.manage', network) && <Button onClick={() => void acknowledge(alert.alert_id)}>Acknowledge</Button>}
-    </article>)}
-    {reports?.filter(item => `${item.node_name} ${item.node_id}`.toLowerCase().includes(search)).map(item => {
-      const report = currentReport(item, now)
-      return <article key={item.node_id}>
-        <Link to={`/nodes/${item.node_id}`}>{item.node_name}</Link>
-        <p>Last report · {time(item.last_reported_at_unix_seconds)}</p>
-        {report ? <>
-          <p>{report.platform} {report.product_version} · {carriers[report.carrier_state]} · Routes {report.route_state} · Exit {report.selected_exit_state}</p>
-          <p>Certificate {report.certificate_state.replaceAll('_', ' ')} · Policy {report.configuration_state} · Configuration {report.configuration_epoch} of {item.authoritative_configuration_epoch}</p>
-          {report.cleanup_failure_count > 0 && <Status tone="danger">{report.cleanup_failure_count} cleanup failures. Check local networking before reconnecting.</Status>}
-        </> : <p>{item.freshness === 'node_inactive' ? 'Credentials inactive' : 'No current report'}. Check the device and its controller connection.</p>}
-      </article>
-    })}
+    <summary>
+      <Activity size={17} aria-hidden="true" />Endpoint reports
+      <span>{reports ? `${reports.filter(item => currentReport(item, now)).length} current` : 'Unavailable'}</span>
+      <span className={active.length ? 'report-warning' : undefined}>{alerts ? `${active.length} open ${active.length === 1 ? 'alert' : 'alerts'}` : 'Alerts unavailable'}</span>
+      <ChevronDown size={16} aria-hidden="true" />
+    </summary>
+    <div className="report-list">
+      <SearchField label="Find a device or alert" placeholder="Device name, ID or alert" value={query} onChange={setQuery} />
+      {error && <p role="alert">{error}</p>}
+      {versions.size > 1 && <p>Devices report different software versions. Check the installed versions before upgrading.</p>}
+      {(reports?.length === 1000 || alerts?.length === 500) && <p>This snapshot may omit devices or alerts. It shows up to 1,000 devices and 500 alerts.</p>}
+      {active.filter(alert => `${alert.node_id} ${alert.summary}`.toLowerCase().includes(search)).map(alert => <article key={alert.alert_id}>
+        <Link to={`/nodes/${alert.node_id}`}>{alert.summary}</Link>
+        <p>{alert.state} · {time(alert.updated_at)}</p>
+        {alert.state === 'open' && hasPermission('node.manage', network) && <Button onClick={() => void acknowledge(alert.alert_id)}>Acknowledge</Button>}
+      </article>)}
+      {reports?.filter(item => `${item.node_name} ${item.node_id}`.toLowerCase().includes(search)).map(item => {
+        const report = currentReport(item, now)
+        return <article key={item.node_id}>
+          <Link to={`/nodes/${item.node_id}`}>{item.node_name}</Link>
+          <p>Last report · {time(item.last_reported_at_unix_seconds)}</p>
+          {report ? <>
+            <p>{report.platform} {report.product_version} · {carriers[report.carrier_state]} · Routes {report.route_state} · Exit {report.selected_exit_state}</p>
+            <p>Certificate {report.certificate_state.replaceAll('_', ' ')} · Policy {report.configuration_state} · Configuration {report.configuration_epoch} of {item.authoritative_configuration_epoch}</p>
+            {report.cleanup_failure_count > 0 && <Status tone="danger">{report.cleanup_failure_count} cleanup failures. Check local networking before reconnecting.</Status>}
+          </> : <p>{item.freshness === 'node_inactive' ? 'Credentials inactive' : 'No current report'}. Check the device and its controller connection.</p>}
+        </article>
+      })}
+    </div>
   </details>
 }
