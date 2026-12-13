@@ -371,3 +371,82 @@ fn services(
     });
     Ok(result)
 }
+
+#[cfg(all(test, unix))]
+#[test]
+fn named_service_visibility_follows_the_grant() -> Result<()> {
+    let mut db = rusqlite::Connection::open_in_memory()?;
+    let tx = db.transaction()?;
+    crate::schema::initialize(&tx, 1)?;
+    let net = Id::new([1; 16])?;
+    let user = Id::new([2; 16])?;
+    let client = Id::new([3; 16])?;
+    let host = Id::new([4; 16])?;
+    tx.execute(
+        "INSERT INTO networks(id,name,ipv4_address,ipv4_prefix_length,created_at)
+        VALUES(?,'home',x'0a000000',24,1)",
+        [net.as_bytes()],
+    )?;
+    tx.execute(
+        "INSERT INTO access_users(id,network_id,name,created_at,updated_at)
+        VALUES(?,?,'Alex',1,1)",
+        (user.as_bytes(), net.as_bytes()),
+    )?;
+    for (node, owner, name, octet) in [
+        (client, Some(user.as_bytes()), "Mac", 1),
+        (host, None, "Studio", 2),
+    ] {
+        tx.execute(
+            "INSERT INTO nodes(id,network_id,user_id,name,created_at) VALUES(?,?,?,?,1)",
+            (node.as_bytes(), net.as_bytes(), owner, name),
+        )?;
+        tx.execute(
+            "INSERT INTO overlay_addresses(id,network_id,node_id,address,prefix_length,created_at)
+            VALUES(randomblob(16),?,?,?,32,1)",
+            (net.as_bytes(), node.as_bytes(), [10u8, 0, 0, octet]),
+        )?;
+    }
+    tx.execute(
+        "INSERT INTO access_resources(id,network_id,name,target_kind,node_id,created_at,updated_at)
+        VALUES(randomblob(16),?,'Studio','node',?,1,1)",
+        (net.as_bytes(), host.as_bytes()),
+    )?;
+    tx.execute(
+        "INSERT INTO access_services(id,network_id,name,protocol,created_at,updated_at)
+        VALUES(randomblob(16),?,'Files','tcp',1,1)",
+        [net.as_bytes()],
+    )?;
+    tx.execute_batch(
+        "INSERT INTO access_service_ports SELECT id,445,445 FROM access_services;
+        UPDATE access_services SET ports_sealed=1;",
+    )?;
+    let read = |node| source_catalog(&tx, net, node, 10, 25).map(Option::unwrap);
+    assert!(read(client)?.services.is_empty());
+    tx.execute("INSERT INTO access_resource_grants(id,network_id,subject_kind,user_id,resource_id,service_id,created_at)
+        SELECT randomblob(16),r.network_id,'user',?,r.id,s.id,1
+        FROM access_resources r JOIN access_services s USING(network_id)",[user.as_bytes()])?;
+    assert!(read(host)?.services.is_empty());
+    let directory = read(client)?;
+    assert_eq!(directory.valid_until_unix_seconds, 25);
+    assert_eq!(directory.services.len(), 1);
+    let service = &directory.services[0];
+    assert_eq!(service.name, "Studio / Files");
+    assert_eq!(service.host, format!("n-{host}.{net}.laneway.internal"));
+    assert_eq!(
+        service.ports,
+        vec![Port {
+            first: 445,
+            last: 445
+        }]
+    );
+    tx.execute("DELETE FROM access_resource_grants", [])?;
+    let revoked = read(client)?;
+    assert!(revoked.services.is_empty());
+    assert!(
+        revoked
+            .records
+            .iter()
+            .all(|r| r.node_id == client.to_string())
+    );
+    Ok(())
+}

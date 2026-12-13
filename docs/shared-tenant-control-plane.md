@@ -26,8 +26,14 @@ laneway-controller platform serve /path/to/private/platform /path/to/active-tena
 ```
 
 Open `http://127.0.0.1:4177/` and sign in as `operator` with the password
-in the private state directory's `operator.password` file. Choose
-**Reserve name** to queue a tenant. An initial manifest may contain just
+in the private state directory's `operator.password` file. Search **Instances**
+by name or hostname. Expand a row to copy the instance URL and, when enabled,
+its public discovery URL. **Configured** means the instance is in the active
+manifest. It does not indicate uptime. Opening the instance console requires a separate
+tenant session.
+
+By default, choose **Reserve name** to queue a tenant for manual staging.
+An initial manifest may contain just
 `domain`, `public_listen`, and an empty `tenants` array.
 
 Prepare tenant-specific certificates, credentials, and relay configuration
@@ -51,13 +57,40 @@ the printed base SHA-256 with the current active manifest; never apply a
 stale candidate. Activate one tenant at a time through the normal shared
 deployment process, then verify HTTPS and bootstrap the tenant owner with
 the existing CLI. If staging fails after writing a database, inspect that
-unpublished file before reusing its path. The shipped Platform requires an
-operator to activate the staged manifest and bootstrap the tenant owner.
+unpublished file before reusing its path. Manual staging requires an
+operator to activate the candidate and bootstrap the tenant owner.
+
+### Connect an existing provisioner
+
+If the host already runs a compatible provisioning worker, pass its private
+Unix socket as the last argument to `platform serve`.
+
+```sh
+laneway-controller platform serve /path/to/private/platform /path/to/active-tenants.json 127.0.0.1:4177 /run/laneway-provisioner/provisioner.sock
+```
+
+The worker must restrict access to the Platform service account. It accepts
+one newline-delimited JSON request per connection with `action` and `slug`.
+For `list`, the slug is null and the response contains `status: "jobs"` and
+a `jobs` array with a slug and status per job. The worker handles `create`,
+`retry` and `invite`. It owns activation, recovery and grant issuance.
+Starting Platform alone does not install a worker.
+
+**Create instance** queues a new network. Activation restarts the shared
+controller and relay, briefly interrupting connections. Refresh the directory
+to follow progress. Check the worker logs before retrying a failed job.
+If the worker is unavailable, the directory stays readable and provisioning
+stops until the connection recovers.
+
+Only configured instances with a ready job offer **Generate setup link**.
+The worker must check that the first administrator still needs setup.
+The tenant console must support `/setup#invite=…`. Send the link privately.
+It expires in ten minutes, works once and replaces the previous link.
 
 ### Serve the Platform on the shared HTTPS root
 
-The shared relay can explicitly proxy the Platform's directory and reservation
-form on the base hostname. Set `platform_socket` in the root relay config's
+The shared relay can explicitly proxy the Platform's directory and instance
+actions on the base hostname. Set `platform_socket` in the root relay config's
 `[public_https]` section to an absolute Unix socket path accessible only to
 the relay. Do not set it in a tenant relay config. Connect the socket to the
 Platform backend on `127.0.0.1:4177` with a local socket proxy, and keep that
@@ -68,7 +101,7 @@ credential, not a tenant administrator account. Sessions expire after eight
 hours or when the Platform backend restarts. **Sign out** revokes the
 current session immediately. The
 relay preserves existing discovery and workload paths; only the directory at
-`/`, the reservation form at `/tenants`, and the sign-in and sign-out paths
+`/`, instance actions at `/tenants`, and the sign-in and sign-out paths
 under `/platform/` go to the Platform. Restart the
 shared relay to apply or remove the setting. No change is required for
 self-hosted installations.

@@ -210,6 +210,10 @@ impl Client {
     }
 
     pub(crate) async fn private_dns(&self) -> Result<crate::private_dns::Catalog> {
+        crate::private_dns::Catalog::decode(&self.private_dns_bytes().await?, self.options.network)
+    }
+
+    pub(crate) async fn private_dns_bytes(&self) -> Result<Vec<u8>> {
         let response = self
             .http
             .get(self.http_origin.join("/v1/node/private-dns")?)
@@ -232,7 +236,7 @@ impl Client {
                 .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json")),
             "private DNS controller did not return JSON"
         );
-        crate::private_dns::Catalog::decode(&read_response(response).await?, self.options.network)
+        read_response(response).await
     }
 
     #[cfg(target_os = "linux")]

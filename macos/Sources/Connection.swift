@@ -15,8 +15,9 @@ final class Connection: ObservableObject {
   }
   @Published private(set) var phase = Phase.idle
   @Published private(set) var networks: [String] = []
-  @Published private(set) var pairing = Pairing()
+  @Published private(set) var pairing: Pairing
   @Published private(set) var invitation: Pairing.Invitation?
+  @Published var confirmedFingerprint: String?
   @Published var selected = "" {
     didSet { UserDefaults.standard.set(selected, forKey: "selected") }
   }
@@ -39,6 +40,10 @@ final class Connection: ObservableObject {
   var onChange: (() -> Void)?
   var onStopped: ((Bool) -> Void)?
 
+  init(pairing: Pairing = Pairing()) {
+    self.pairing = pairing
+  }
+
   func load() async {
     do {
       let bytes = try await Runtime.request(["desktop", "profiles"])
@@ -56,7 +61,12 @@ final class Connection: ObservableObject {
   func copyCode() {
     let board = NSPasteboard.general
     board.clearContents()
-    copied = board.setString(pairing.code, forType: .string)
+    if board.setString(pairing.code, forType: .string) {
+      copied = true
+      message = nil
+    } else {
+      message = "Could not copy the pairing code. Try again."
+    }
   }
 
   func acceptLink(_ link: String) {
@@ -69,6 +79,7 @@ final class Connection: ObservableObject {
         message = "This network is already on your Mac."
         return
       }
+      confirmedFingerprint = nil
       invitation = proposal
     } catch Pairing.Failure.expired {
       message = "Invitation expired. Ask for a new link."
@@ -80,6 +91,7 @@ final class Connection: ObservableObject {
 
   func resetPairing() {
     invitation = nil
+    confirmedFingerprint = nil
     pairing = Pairing()
     copied = false
     pairingVisible = networks.isEmpty
@@ -87,7 +99,9 @@ final class Connection: ObservableObject {
   }
 
   func join() {
-    guard ready, phase == .idle, let proposal = invitation else { return }
+    guard ready, phase == .idle, let proposal = invitation,
+      confirmedFingerprint == proposal.fingerprint
+    else { return }
     resetPairing()
     guard proposal.expiry > .now else {
       message = "Invitation expired. Ask for a new link."

@@ -21,7 +21,7 @@
   white-space: nowrap;
 }
 .traffic-views button:hover { color: var(--text); }
-.traffic-views button[aria-pressed='true'] { color: var(--text); border-bottom-color: var(--text); }
+.traffic-views button[aria-pressed='true'] { color: var(--primary); border-bottom-color: var(--primary); }
 .traffic-views small { color: var(--muted); font-variant-numeric: tabular-nums; }
 .traffic-list { min-width: 0; }
 .traffic-list > .toolbar, .traffic-workspace > .toolbar { margin: 0 0 8px; padding: 0; background: transparent; border: 0; }

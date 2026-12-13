@@ -4,7 +4,7 @@ use super::{
     enrollment::RedeemTarget,
     profiles::{Credentials, Profile, Store},
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use laneway_protocol::{Id, v1::EnrollmentClass};
 use serde::Deserialize;
@@ -21,6 +21,7 @@ pub(super) enum Operation {
     Profiles,
     Join,
     Connect { domain: String },
+    Services { domain: String },
 }
 
 pub(super) fn run(operation: Operation) -> Result<()> {
@@ -41,6 +42,12 @@ pub(super) fn run(operation: Operation) -> Result<()> {
             let invite = parse(&bytes, now()?)?;
             super::runtime()?.block_on(join(invite))
         }
+        Operation::Services { domain } => {
+            ensure!(canonical(&domain), "invalid controller address");
+            super::runtime()?.block_on(async {
+                tokio::time::timeout(Duration::from_secs(10), services(&domain)).await?
+            })
+        }
         Operation::Connect { domain } => {
             ensure!(canonical(&domain), "invalid controller address");
             tokio::runtime::Builder::new_multi_thread()
@@ -50,6 +57,28 @@ pub(super) fn run(operation: Operation) -> Result<()> {
                 .block_on(connect::desktop(domain))
         }
     }
+}
+
+async fn services(domain: &str) -> Result<()> {
+    let saved = Store::from_environment()
+        .load(domain)?
+        .context("network is no longer saved")?;
+    let metadata = bootstrap::fetch(domain).await?;
+    saved.confirm_binding(&metadata)?;
+    let tls = lanewayd_rs::TlsConfig {
+        ca: saved.files.ca,
+        certificate: saved.files.certificate,
+        private_key: saved.files.private_key,
+    };
+    let directory = lanewayd_rs::rootless::private_services(
+        &metadata.controller.config(),
+        saved.profile.network_id.parse()?,
+        saved.profile.node_id.parse()?,
+        &tls,
+    )
+    .await?;
+    serde_json::to_writer(std::io::stdout().lock(), &directory)?;
+    Ok(())
 }
 
 fn now() -> Result<u64> {

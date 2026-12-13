@@ -15,6 +15,7 @@ import { isNetworkScopedAdministratorPermission, useControlPlane, type Administr
 import { isPendingControllerRoute } from '../lib/live-records'
 import { ThemeToggle } from './Theme'
 import { MobileNavigation } from './MobileNavigation'
+import { QuickFind } from './QuickFind'
 import { BrandMark } from './BrandMark'
 import { WorkspaceBreadcrumbs } from './WorkspaceBreadcrumbs'
 
@@ -60,15 +61,20 @@ export function AppShell() {
     if (await signOut()) navigate('/sign-in', { replace: true })
   }
 
+  const visibleGroups = navigation.map(group => ({
+    ...group,
+    items: group.items.filter(item => {
+      const permission = item.permission as AdministratorPermission
+      if (!live) return true
+      if (!isNetworkScopedAdministratorPermission(permission)) return hasPermission(permission)
+      const networkId = inventory?.network?.network_id
+      return Boolean(networkId && hasPermission(permission, networkId))
+    }),
+  }))
+
   const navigationMenu = <nav className="sidebar-nav" aria-label="Primary navigation">
-    {navigation.map(group => {
-      const visibleItems = group.items.filter(item => {
-        const permission = item.permission as AdministratorPermission
-        if (!live) return true
-        if (!isNetworkScopedAdministratorPermission(permission)) return hasPermission(permission)
-        const networkId = inventory?.network?.network_id
-        return Boolean(networkId && hasPermission(permission, networkId))
-      })
+    {visibleGroups.map(group => {
+      const visibleItems = group.items
       if (!visibleItems.length) return null
       return <section className="sidebar-nav__group" key={group.label}>
         <h2>{group.label}</h2>
@@ -89,7 +95,7 @@ export function AppShell() {
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <Link to="/overview" className="wordmark" aria-label="Laneway overview"><BrandMark /><span>Laneway</span></Link>
+      <Link to="/overview" className="wordmark" aria-label="Laneway overview"><BrandMark /><span>Laneway <small>Instance</small></span></Link>
       {navigationMenu}
       {live && networkName ? <div className="sidebar-environment">
         <span className="sidebar-environment__icon"><Network aria-hidden="true" size={17} /></span>
@@ -102,6 +108,7 @@ export function AppShell() {
         <MobileNavigation>{navigationMenu}</MobileNavigation>
         <WorkspaceBreadcrumbs />
         <div className="command-bar__tools">
+          <QuickFind items={visibleGroups.flatMap(group => group.items)} />
           {!live ? <div className="demo-notice" role="note" aria-label="Demo data notice"><strong>Demo data</strong></div> : null}
           {live ? <button className="refresh-button" type="button" onClick={() => void refresh()} disabled={inventoryPending} aria-label="Refresh controller inventory"><RefreshCw aria-hidden="true" size={15} /></button> : null}
           <ThemeToggle />

@@ -3,44 +3,73 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tenants · Laneway Platform</title>
+  <title>Instances · Laneway Platform</title>
   <style><!-- platform styles --></style>
 </head>
 <body>
-  <header class="app-bar">
-    <div class="app-bar-inner">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="cube" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7L12 2Zm0 20V12L3 7m9 5 9-5M7.5 4.5l9 5"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="open" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+  </svg>
+  <header class="bar">
+    <div class="wrap">
       <!-- platform brand -->
+      <span class="domain"><!-- domain --></span>
       <form method="post" action="/platform/sign-out">
-        <button type="submit">Sign out</button>
+        <button class="plain">Sign out<svg viewBox="0 0 24 24"><path d="M10 4H4v16h6m5-13 5 5-5 5m5-5H9"/></svg></button>
       </form>
     </div>
   </header>
-  <main class="workspace">
-    <h1 id="tenants-heading">Tenants</h1>
-    <div class="workspace-grid">
-      <div class="directory">
-        <table aria-labelledby="tenants-heading">
-          <thead>
-            <tr><th scope="col">Hostname</th><th scope="col">Status</th></tr>
-          </thead>
-          <tbody><!-- tenants --></tbody>
-          <tbody class="empty-directory">
-            <tr><td colspan="2">No tenants yet.</td></tr>
-          </tbody>
-        </table>
+  <main class="wrap">
+    <div class="heading">
+      <div>
+        <h1>Instances</h1>
+        <p><!-- configured --> of 64 instances configured</p>
       </div>
-      <section class="tenant-intake" aria-labelledby="intake-heading">
-        <h2 id="intake-heading">Add tenant</h2>
-        <form class="form-stack" method="post" action="/tenants">
-          <label>
-            Subdomain
-            <input name="slug" required maxlength="63" pattern="[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?" autocapitalize="none" spellcheck="false" aria-describedby="intake-hint">
-          </label>
-          <p id="intake-hint" class="hint">An operator reviews and stages the tenant before it goes live.</p>
-          <button class="primary-button" type="submit">Reserve name</button>
-        </form>
-      </section>
+      <button class="primary" id="add" hidden <!-- disabled -->>
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><!-- label -->
+      </button>
     </div>
+    <p role="status"><!-- notice --></p>
+    <dialog id="intake" aria-labelledby="intake-title" open>
+      <form class="stack" method="post" action="/tenants">
+        <h2 id="intake-title"><!-- label --></h2>
+        <input type="hidden" name="action" value="<!-- action -->">
+        <label>Subdomain
+          <span class="field">
+            <input name="slug" required maxlength="63" pattern="[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="hint" placeholder="acme" <!-- disabled -->>
+            <span>.<!-- domain --></span>
+          </span>
+        </label>
+        <p id="hint"><!-- details --></p>
+        <div class="actions">
+          <button type="button" id="cancel" hidden>Cancel</button>
+          <button class="primary" <!-- disabled -->><!-- label --></button>
+        </div>
+      </form>
+    </dialog>
+    <div class="tools">
+      <div class="filters" role="group" aria-label="Filter instances" hidden>
+        <button data-filter="all" aria-pressed="true">All</button>
+        <button data-filter="configured" aria-pressed="false">Configured</button>
+        <button data-filter="pending" aria-pressed="false">Pending</button>
+        <button data-filter="attention" aria-pressed="false">Needs attention</button>
+      </div>
+      <label class="search" hidden>
+        <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" aria-label="Search instances" placeholder="Search instances" autocomplete="off">
+      </label>
+      <a class="button" href="/" aria-label="Refresh directory" title="Refresh directory">
+        <svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg>
+      </a>
+    </div>
+    <section class="list" aria-label="Instance directory">
+      <div class="columns labels"><span>Instance</span><span class="hostname">Hostname</span><span>Status</span></div>
+      <!-- entries -->
+      <p class="empty" id="no-results" role="status" hidden>No matching instances. <button class="plain">Clear filters</button></p>
+    </section>
   </main>
+  <script><!-- platform script --></script>
 </body>
 </html>

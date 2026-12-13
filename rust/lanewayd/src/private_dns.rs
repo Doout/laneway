@@ -23,6 +23,9 @@ use tokio::{
 
 use crate::{config::private_dns_loopback, controller::Client};
 
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) mod services;
+
 const REFRESH: Duration = Duration::from_secs(5);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_QUERY: usize = 1232;

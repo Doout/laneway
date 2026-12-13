@@ -93,6 +93,22 @@ pub async fn renew_certificate(
         .await
 }
 
+/// Fetch the enrolled device's service directory without installing a DNS resolver.
+#[cfg(target_os = "macos")]
+pub async fn private_services(
+    controller: &ControllerConfig,
+    network: Id,
+    node: Id,
+    tls: &TlsConfig,
+) -> Result<serde_json::Value> {
+    tls::validate_local(tls, network, node)?;
+    let mut options = controller_options(controller, network, tls)?;
+    options.quic_endpoint = None;
+    let client = crate::controller::Client::new(options).await?;
+    let bytes = client.private_dns_bytes().await?;
+    crate::private_dns::services::directory(&bytes, network, node)
+}
+
 /// Fetches a complete configuration over the pinned controller QUIC service.
 pub async fn get_configuration(
     controller: &ControllerConfig,

@@ -1,0 +1,20 @@
+.find-trigger, .quick-find__query, .quick-find [role=option] { display: flex; align-items: center; gap: 10px; }
+.find-trigger { padding: 6px 8px 6px 10px; gap: 7px; margin-inline-end: 10px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--muted); font-size: .8rem; background: var(--bg); }
+.find-trigger:hover { background: var(--surface-hover); }
+.find-trigger kbd { margin-inline-start: 32px; font: inherit; font-size: .7rem; }
+.quick-find { width: min(92vw, 520px); max-height: 74dvh; margin: 12dvh auto auto; padding: 0; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-md); }
+.quick-find::backdrop { background: rgb(6 18 36 / 40%); }
+.quick-find__query { padding: 10px 16px; border-bottom: 1px solid var(--border); color: var(--muted); }
+.quick-find input { min-width: 0; flex: 1; height: 34px; background: transparent; color: var(--text); border: 0; font-size: 1rem; outline: 0; }
+.quick-find button { display: grid; place-items: center; padding: 6px; background: transparent; color: inherit; border: 0; }
+.quick-find [role=listbox] { padding: 6px; max-height: min(420px, 50dvh); overflow-y: auto; }
+.quick-find [role=option] { cursor: pointer; padding: 11px; border-radius: var(--radius); }
+.quick-find [role=option]:hover { background: var(--surface-hover); }
+.quick-find [aria-selected=true] { color: var(--primary); background: var(--primary-soft); }
+.quick-find [role=option] span { flex: 1; overflow-wrap: anywhere; }
+.quick-find small { color: var(--muted); }
+.quick-find p { padding: 0 18px 10px; }
+@media (max-width: 1050px) {
+  .find-trigger { margin: 0; border: 0; background: transparent; justify-content: center; }
+  .find-trigger span, .find-trigger kbd { display: none; }
+}

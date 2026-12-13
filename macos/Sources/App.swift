@@ -6,7 +6,9 @@ import SwiftUI
 final class LanewayApp: NSObject, NSApplicationDelegate {
   private let model = Connection()
   private let popover = NSPopover()
+  private lazy var menu = NSHostingController(rootView: MenuPanel(model: model))
   private var item: NSStatusItem!
+  private var awaitingAnchor = false
   private var timer: Timer?
   private var quitTimeout: Task<Void, Never>?
 
@@ -23,7 +25,10 @@ final class LanewayApp: NSObject, NSApplicationDelegate {
     item.button?.target = self
     item.button?.action = #selector(toggle)
     popover.behavior = .transient
-    popover.contentViewController = NSHostingController(rootView: MenuPanel(model: model))
+    menu.sizingOptions = [.preferredContentSize]
+    popover.contentViewController = menu
+    NotificationCenter.default.addObserver(self, selector: #selector(anchorMoved),
+      name: NSWindow.didMoveNotification, object: item.button?.window)
     let workspace = NSWorkspace.shared.notificationCenter
     workspace.addObserver(self, selector: #selector(sleepChanged(_:)),
       name: NSWorkspace.willSleepNotification, object: nil)
@@ -55,10 +60,28 @@ final class LanewayApp: NSObject, NSApplicationDelegate {
     if popover.isShown { popover.performClose(nil) } else { show() }
   }
 
+  @objc private func anchorMoved() {
+    if awaitingAnchor {
+      DispatchQueue.main.async { [weak self] in
+        if self?.awaitingAnchor == true { self?.show() }
+      }
+    } else if popover.isShown, let button = item.button {
+      popover.positioningRect = button.bounds
+    }
+  }
+
   private func show() {
-    guard let button = item?.button else { return }
+    guard let button = item?.button, let window = button.window else { return }
+    // At launch the status item can still be waiting for its place in the menu bar.
+    awaitingAnchor = window.screen == nil || window.frame.isEmpty
+    guard !awaitingAnchor else { return }
+
     model.checkFreshness()
     NSApp.activate(ignoringOtherApps: true)
+    guard !popover.isShown else { return }
+    // AppKit positions the arrow before SwiftUI's first layout pass.
+    popover.contentSize = menu.sizeThatFits(in: .zero)
+    popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
   }
 
