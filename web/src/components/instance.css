@@ -1,0 +1,59 @@
+.instance-shell { background: var(--surface); }
+.instance-shell .sidebar { background: var(--bg); }
+.instance-shell .sidebar-nav { display: flex; flex-direction: column; gap: 3px; }
+.instance-shell .sidebar-nav__item[href="/settings"] { margin-top: 20px; }
+.instance-shell .command-bar { background: var(--surface); }
+.instance-shell .page-content { max-width: 1200px; padding-inline: clamp(22px, 4vw, 56px); }
+.instance-name { font-size: .88rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.network-picker { max-width: min(220px, 100%); }
+.inventory-time { margin-left: 8px; color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.instance-shell .command-bar__account { position: relative; }
+.instance-shell .command-bar__account summary { display: flex; gap: 8px; align-items: center; padding: 8px; cursor: pointer; font-size: .83rem; max-width: 165px; overflow-wrap: anywhere; }
+.instance-shell .command-bar__account summary::-webkit-details-marker { display: none; }
+.instance-account { display: grid; grid-template-columns: 1fr auto; align-items: center; min-width: 192px; font-size: .825rem; gap: 3px; }
+.command-bar__account .instance-account { position: absolute; right: 0; top: calc(100% + 4px); padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 24px #02153a12; }
+.instance-account > span { padding: 6px 8px; color: var(--muted); overflow-wrap: anywhere; }
+.instance-account button:not(.theme-toggle) { grid-column: 1/-1; border: 0; text-align: left; background: transparent; font: inherit; color: var(--text); padding: 9px; border-radius: var(--radius); }
+.instance-account button:hover { background: var(--surface-hover); }
+.instance-overview { max-width: 980px; margin-inline: auto; }
+.instance-overview section { margin-top: 32px; }
+.instance-overview .attention-list:not(:has(> :nth-child(2))) { display: none; }
+.list-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.list-heading > a, .instance-shell p a { font-size: .825rem; color: var(--primary); }
+.instance-row { display: flex; align-items: center; gap: 14px; padding: 15px 4px; border-top: 1px solid var(--border); font-size: .875rem; color: var(--text); overflow-wrap: anywhere; }
+.instance-row:last-of-type { border-bottom: 1px solid var(--border); }
+.instance-row:hover { background: var(--surface-hover); }
+.instance-row > :nth-child(2) { min-width: 0; flex: 1; }
+.instance-shell .review-access { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.instance-row strong { font-weight: 590; }
+.instance-row small { display: block; margin-top: 4px; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.instance-row .row-state { font-size: .8rem; color: var(--muted); max-width: 32%; }
+.instance-row > svg { color: var(--muted); width: 18px; height: 18px; flex: none; stroke-width: 1.7; }
+.instance-row > .signal-warning, .signal-warning { color: var(--warning); }
+.instance-row + .button-row, .instance-row + .button, .check-access form { margin-top: 16px; }
+.instance-tabs { display: flex; flex-wrap: wrap; gap: 6px 20px; border-bottom: 1px solid var(--border); margin: 0 0 20px; }
+.instance-tabs a { font-size: .855rem; color: var(--muted); font-weight: 530; padding: 8px 1px 10px; border-bottom: 2px solid transparent; }
+.instance-tabs a[aria-current], .instance-tabs a:hover { color: var(--primary); border-color: currentColor; }
+.instance-shell .network-nodes { box-shadow: none; border: 0; }
+.instance-shell .network-nodes .toolbar { flex-wrap: wrap; gap: 8px; }
+.instance-shell .network-workspace-page .activation { border-top: 1px solid var(--border); padding-inline: 0; margin-top: 20px; }
+.instance-shell .people-directory .people-tabs { flex-wrap: wrap; }
+.instance-shell .people-tabs a[aria-current] { color: var(--primary); border-color: var(--primary); }
+@media(max-width: 880px) {
+  .inventory-time { display: none; }
+}
+@media(max-width: 680px) {
+  .instance-shell .page-content { padding: 18px 15px 42px; }
+  .instance-shell .command-bar { grid-template-columns: auto minmax(0,1fr) auto; }
+  .instance-shell .command-bar__account { display: none; }
+  .instance-shell .network-picker { padding-inline: 5px; }
+  .instance-shell .instance-name { margin-left: 6px; }
+  .instance-overview section { margin-top: 24px; }
+  .instance-overview .page-header { gap: 12px; }
+  .instance-row { padding-block: 13px; gap: 9px; }
+  .instance-row .row-state { font-size: .75rem; }
+  .instance-tabs { column-gap: 14px; }
+  .instance-tabs a { min-height: 40px; }
+  .instance-account button { min-height: 44px; }
+  .mobile-navigation__sheet .instance-account { width: 100%; }
+}

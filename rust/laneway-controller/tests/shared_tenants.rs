@@ -216,10 +216,21 @@ async fn shared_controller_serves_distinct_tenants_and_rejects_cross_tenant_cred
     manifest.tenants[1].deployment.database = beta_database;
     serde_json::to_writer(File::create(&manifest_path)?, &manifest)?;
     drop((tcp_a, tcp_b, udp_a, udp_b));
+    let preview = root.join("preview");
+    let stable = root.join("stable");
+    for (directory, label) in [(&preview, "preview"), (&stable, "stable")] {
+        fs::create_dir_all(directory.join("assets"))?;
+        fs::write(directory.join("index.html"), label)?;
+        fs::write(directory.join("assets/app.js"), label)?;
+    }
     let mut controller = Controller(
         Command::new(controller_binary)
             .arg("serve-tenants")
             .arg(manifest_path)
+            .env("LANEWAY_CONSOLE_DIR", stable)
+            .arg("--console-for")
+            .arg(format!("alpha.{DOMAIN}"))
+            .arg(preview)
             .spawn()?,
     );
     let alpha_host = format!("alpha.{DOMAIN}");
@@ -241,6 +252,16 @@ async fn shared_controller_serves_distinct_tenants_and_rejects_cross_tenant_cred
     ] {
         let endpoint = format!("{url}{INVENTORY}");
         let inventory = wait_for_inventory(&mut controller, &http, &endpoint, own).await?;
+        let expected = if network == alpha_network {
+            "preview"
+        } else {
+            "stable"
+        };
+        for path in ["/overview", "/assets/app.js"] {
+            let response = http.get(format!("{url}{path}")).send().await?;
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.bytes().await?, expected);
+        }
         assert_eq!(inventory["networks"].as_array().unwrap().len(), 1);
         assert_eq!(inventory["networks"][0]["network_id"], network.to_string());
         assert_eq!(

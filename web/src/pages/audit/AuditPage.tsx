@@ -12,6 +12,7 @@ interface AuditViewRecord {
   time: string
   day: string
   actor: string
+  summary?: string
   actorId: string
   action: string
   actionCode: string
@@ -154,14 +155,18 @@ export function AuditPage() {
       const targetRelay = event.target_id ? inventory?.relays.find((relay) => relay.relay_id === event.target_id) : undefined
       const targetRoute = event.target_id ? inventory?.routes.find((route) => route.route_id === event.target_id) : undefined
       const network = event.network_id ? inventory?.networks.find((candidate) => candidate.network_id === event.network_id) : undefined
-      const actor = actorNode ? `Node ${actorNode.name || shortId(actorNode.node_id)}` : event.actor_id ? `${formatControllerAuditActor({ ...event, actor_id: undefined })} · ${shortId(event.actor_id)}` : formatControllerAuditActor(event)
-      const target = targetNode?.name || targetNetwork?.name || targetRelay?.name || targetRoute?.prefix || (event.target_id ? `${event.target_type.replaceAll('_', ' ')} · ${shortId(event.target_id)}` : event.target_type.replaceAll('_', ' '))
+      const actorName = actorNode ? `Node ${actorNode.name || shortId(actorNode.node_id)}` : formatControllerAuditActor({ ...event, actor_id: undefined })
+      const targetName = targetNode?.name || targetNetwork?.name || targetRelay?.name || targetRoute?.prefix
+      const targetKind = event.target_type.replaceAll('_', ' ')
+      const actor = !actorNode && event.actor_id ? `${actorName} · ${shortId(event.actor_id)}` : actorName
+      const target = targetName || (event.target_id ? `${targetKind} · ${shortId(event.target_id)}` : targetKind)
       return {
         id: event.event_id,
         timestampMs,
         time: new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(new Date(timestampMs)),
         day: auditDay(timestampMs),
         actor,
+        summary: `${actorName} · ${targetName || targetKind}`,
         actorId: event.actor_id ?? '',
         action: formatControllerAuditAction(event.action),
         actionCode: event.action,
@@ -257,7 +262,7 @@ export function AuditPage() {
 
   return (
     <div className="audit-page">
-      <PageHeader title="Audit log" action={<Button onClick={exportEvents} variant="secondary"><Download aria-hidden="true" size={17} /> {live ? 'Export filtered page' : 'Export'}</Button>} />
+      <PageHeader title={live ? 'Activity' : 'Audit log'} action={<Button onClick={exportEvents} variant="secondary"><Download aria-hidden="true" size={17} /> {live ? 'Export filtered page' : 'Export'}</Button>} />
       <Toolbar filters={<><FilterSelect label="Time range" onChange={setRange} value={range}><option value="all">All time</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="1">Last 24 hours</option></FilterSelect>{!live ? <FilterSelect label="Outcome" onChange={setOutcome} value={outcome}><option value="all">All outcomes</option><option value="succeeded">Succeeded</option><option value="recovered">Recovered</option></FilterSelect> : null}<FilterSelect label="Event category" onChange={setCategory} value={category}><option value="all">All activity</option><option value="administration">Administration</option><option value="network">Network</option><option value="access">Access</option><option value="system">System</option></FilterSelect></>}><SearchField label="Search audit events" onChange={setQuery} placeholder="Search activity, actor, target, or ID" value={query} /></Toolbar>
 
       {live && (cursor || current) ? <nav className="button-row" aria-label="Audit pages">
@@ -281,7 +286,7 @@ export function AuditPage() {
                 key={event.id} onClick={() => inspect(event)} type="button"
               >
                 <span className={`audit-event-icon is-${event.tone}`}>{eventIcon(event.actionCode)}</span>
-                <span className="audit-event-copy"><strong>{event.action}</strong><small>{event.actor} · {event.target}</small></span>
+                <span className="audit-event-copy"><strong>{event.action}</strong><small>{event.summary ?? `${event.actor} · ${event.target}`}</small></span>
                 <span className="audit-event-context"><time dateTime={new Date(event.timestampMs).toISOString()}>{event.time}</time><small>{event.scope}</small></span>
               </button>)}
             </div>)}

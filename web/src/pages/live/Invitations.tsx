@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Button } from '../../components/ui'
 import { zInvitationPage } from '../../generated/management-v1/generated/zod.gen'
 import type { InvitationPage } from '../../generated/management-v1/generated/types.gen'
@@ -33,19 +33,19 @@ export function Invitations({ network }: { network: string }) {
     }
   }
 
-  return <details className="people-disclosure" onToggle={event => {
+  return <details open className="people-disclosure" onToggle={event => {
     if (event.currentTarget.open) void load()
   }}>
     <summary>Enrollment invitations</summary>
     <p>Includes device and user invitations in this network. Cancelled invitations remain in the audit log.</p>
     <ErrorMessage value={error} />
-    {page?.tokens.map(token => {
+    {page?.tokens.slice().sort((a,b) => Number(b.state === 'pending') - Number(a.state === 'pending')).map(token => {
       const user = inventory?.accessUsers.find(item => item.user_id === token.user_id)
       const name = token.requested_name || token.token_id
       const pending = token.state === 'pending' && token.expires_at_unix_seconds > Date.now() / 1000
       return <div className="access-grant-row" key={token.token_id}>
         <span><strong>{name}</strong>
-          <small>{user?.name ?? token.user_id ?? 'Unassigned'} · {token.enrollment_class} · {token.token_id}</small>
+          <small>{user?.name ?? token.user_id ?? 'Unassigned'} · {token.enrollment_class}</small>
           <small>{token.state === 'consumed' ? `Used ${time(token.consumed_at_unix_seconds)}` : `${pending ? 'Expires' : 'Expired'} ${time(token.expires_at_unix_seconds)}`}</small>
         </span>
         {pending && hasPermission('enrollment.issue', network) && <Button variant="danger" onClick={() => {
@@ -59,4 +59,35 @@ export function Invitations({ network }: { network: string }) {
       {page?.next_after && <Button onClick={() => void load(page.next_after)}>Next invitations</Button>}
     </div>
   </details>
+}
+
+export function InvitationStatus({ id, expires }: { id: string; expires: number }) {
+  const { inventory, hasPermission, request } = useControlPlane()
+  const network = inventory?.network?.network_id
+  const [status, setStatus] = useState('Waiting for the Mac to accept the invitation…')
+  const canRead = network && hasPermission('node.read', network)
+  useEffect(() => {
+    if (!canRead) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    async function check() {
+      try {
+        const page = zInvitationPage.parse(await request('/v1/admin/networks/' + network + '/enrollment-tokens?limit=25', { signal: controller.signal }))
+        if (controller.signal.aborted) return
+        const record = page.tokens.find(item => item.network_id === network && item.token_id === id)
+        if (!record) throw new Error()
+        if (record.state === 'consumed') return setStatus('Invitation accepted. Check Devices for connection status.')
+        if (record.state === 'expired' || expires <= Date.now() / 1000) return setStatus('Invitation expired.')
+        setStatus('Waiting for the Mac to accept the invitation…')
+      } catch {
+        if (controller.signal.aborted) return
+        setStatus('Invitation status unavailable. Check Invitations in People.')
+        if (expires <= Date.now() / 1000) return
+      }
+      timer = setTimeout(check, 10000)
+    }
+    void check()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [id, expires, request, network, canRead])
+  return canRead ? <p role="status">{status}</p> : null
 }

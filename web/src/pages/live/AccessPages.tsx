@@ -1,12 +1,12 @@
 import { zTrafficSelector } from '../../generated/management-v1/generated/zod.gen'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Ban, CheckCircle2, ChevronRight, CircleHelp, ShieldCheck, Users } from 'lucide-react'
+import { Ban, CheckCircle2, ChevronRight, CircleHelp, ShieldCheck } from 'lucide-react'
 import { Button, Callout, ChoiceGroup, Field, FormStack, PageHeader, RecordList, ReviewPanel, SearchField, Status } from '../../components/ui'
 import { useControlPlane } from '../../lib/control-plane'
 import { isCanonicalIpPrefix } from '../../lib/ip-prefix'
 import { ErrorMessage, Missing, VisibilityToolbar, accessRulePresentation, accessRuleSummary, ipv4PrefixSelector, aclRuleLabel, selectorDestination, selectorProtocol, selectorSource, validPorts, type RecordVisibility } from './shared'
-import { AccessCheck } from './AccessCheck'
+import { InstanceTabs } from '../../components/InstanceNavigation'
 import '../traffic-workspace.css'
 
 export function AccessPage() {
@@ -30,11 +30,9 @@ export function AccessPage() {
   ]
   return <div className="traffic-workspace">
     <PageHeader title="Access" action={<div className="button-row">
-      <Button to="/access/catalog">Resources and services</Button>
-      <Button to="/users" variant="quiet"><Users aria-hidden="true" size={16} />People and teams</Button>
       {networkId && hasPermission('acl.manage', networkId) ? <Button to="/access/new" variant="primary"><ShieldCheck aria-hidden="true" size={16} />Add traffic rule</Button> : null}
     </div>} />
-    {networkId && inventory && hasPermission('node.read', networkId) && <AccessCheck key={networkId} inventory={inventory} />}
+    <InstanceTabs group="access" />
     <div className="traffic-views" role="group" aria-label="Traffic rule views">{decisionOptions.map((option) => (
       <button key={option.id} type="button" aria-pressed={decision === option.id} onClick={() => setDecision(option.id)}>{option.label}<small>{option.count}</small></button>
     ))}</div>

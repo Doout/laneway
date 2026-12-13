@@ -6,18 +6,15 @@
 .activation[open] summary svg:last-child { transform: rotate(180deg); }
 .activation summary span { font-size: .77rem; color: var(--muted); font-weight: 450; }
 .activation .report-warning { color: var(--warning); font-weight: 550; }
-.activation ol { margin: 0 0 14px; padding: 0 0 0 24px; }
-.activation li, .activation article { padding-block: 9px; }
-.activation li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
-.activation article + article, .activation li + li { border-top: 1px solid var(--border); }
+.activation article { padding-block: 9px; }
+.activation article + article { border-top: 1px solid var(--border); }
 .activation p { color: var(--muted); margin: 3px 0 0; overflow-wrap: anywhere; }
 .activation a { color: var(--primary); font-weight: 580; overflow-wrap: anywhere; }
 .activation a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.activation code { display: block; padding: 10px; margin-top: 8px; background: var(--surface-raised); user-select: all; overflow-wrap: anywhere; border-radius: var(--radius); }
 .report-list { padding-bottom: 12px; }
+.activation .report-counts { display: flex; gap: 4px 10px; flex-wrap: wrap; }
 @media (max-width: 560px) {
   .activation summary { display: grid; grid-template-columns: 18px auto 1fr 16px; gap: 4px 8px; padding-block: 12px; }
   .activation summary svg:last-child { grid-area: 1 / 4; }
-  .activation summary span:first-of-type { grid-column: 2; }
-  .activation summary span { grid-row: 2; }
+  .activation summary .report-counts { grid-column: 2 / 4; grid-row: 2; }
 }

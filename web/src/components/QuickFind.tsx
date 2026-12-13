@@ -67,7 +67,7 @@ export function QuickFind({ items }: { items: Destination[] }) {
         <button type="button" aria-label="Close search" onClick={() => dialog.current?.close()}><X size={17} /></button>
       </div>
       <div role="listbox" aria-label="Results" id="quick-results">
-        {results.map(({label, icon: Icon, to, kind}, i) => <div key={to} id={`result-${i}`}
+        {results.map(({label, icon: Icon, to, kind}, i) => <div key={to + ':' + label} id={`result-${i}`}
           role="option" aria-selected={selected === i} onClick={() => go(to)}>
           <Icon size={16} aria-hidden="true" /><span>{label}</span><small>{kind ?? 'Page'}</small><ArrowUpRight aria-hidden="true" size={14} />
         </div>)}

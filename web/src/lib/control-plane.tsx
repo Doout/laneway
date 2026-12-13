@@ -52,7 +52,7 @@ export type AdministratorSession = {
 }
 
 export type IssuedEnrollmentToken =
-  | { kind: 'mac'; token: string; fingerprint: string }
+  | { kind: 'mac'; token: string; fingerprint: string; invitationId?: string; expires?: number }
   | { kind: 'command'; token: string; heading: string; command: string }
   | { kind: 'node'; token: string; name: string; nodeClass: string; expiry: string }
   | { kind: 'user'; token: string; tokenId: string; subject: string; enrollment: string; networkName: string; leaseHours: number }
@@ -109,6 +109,7 @@ export async function readAuditPage(request: ControlPlaneContextValue['request']
 }
 
 export type ControllerInventory = {
+  refreshedAt?: number
   networks: ControllerNetwork[]
   network: ControllerNetwork | null
   nodes: ControllerNode[]
@@ -924,7 +925,7 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
         : { events: [] }
       if (!isCurrentRequest()) return
       if (!network) {
-        setInventory({ ...emptyInventory, networks: networkResult.networks, auditEvents: globalAuditResult.events, auditCursor: globalAuditResult.next_cursor })
+        setInventory({ ...emptyInventory, refreshedAt: Date.now(), networks: networkResult.networks, auditEvents: globalAuditResult.events, auditCursor: globalAuditResult.next_cursor })
         return
       }
       const networkId = network.network_id
@@ -957,6 +958,7 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
       const audit = hasPermission('audit.read_global') ? globalAuditResult : auditResult
       if (isCurrentRequest()) {
         setInventory({
+          refreshedAt: Date.now(),
           networks: networkResult.networks,
           network,
           nodes: nodeResult.nodes,

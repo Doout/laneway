@@ -1,7 +1,7 @@
 import { zTrafficSelector } from '../../generated/management-v1/generated/zod.gen'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Globe, MonitorDot, Network, TriangleAlert } from 'lucide-react'
+import { Globe, MonitorDot, TriangleAlert } from 'lucide-react'
 import { Button, Callout, EmptyState, FilterSelect, Toolbar } from '../../components/ui'
 import type { ControllerACLRule, ControllerAuditEvent, ControllerCertificate, ControllerNode, ControllerRoute } from '../../lib/control-plane'
 
@@ -50,6 +50,10 @@ export function certificateState(
   if (nowUnixSeconds < certificate.not_before_unix_seconds) return { label: 'Not yet valid', tone: 'warning' as const }
   if (nowUnixSeconds >= certificate.not_after_unix_seconds) return { label: 'Expired', tone: 'muted' as const }
   return { label: 'Valid', tone: 'positive' as const }
+}
+
+export function expiresSoon(certificate: ControllerCertificate, now = Math.floor(Date.now() / 1000)) {
+  return certificateState(certificate, now).label === 'Valid' && certificate.not_after_unix_seconds <= now + 30 * 86400
 }
 
 export function aclRuleLabel(rule: ControllerACLRule) {
@@ -212,10 +216,9 @@ export function DashboardEmpty({ icon, title, description }: { icon: ReactNode; 
   return <div className="dashboard-empty"><span aria-hidden="true">{icon}</span><div><strong>{title}</strong>{description ? <p>{description}</p> : null}</div></div>
 }
 
-export function NetworkWorkspaceTabs({ view, networks, nodes }: { view: NetworkWorkspaceView; networks: number; nodes: number }) {
+export function NetworkWorkspaceTabs({ view, nodes }: { view: NetworkWorkspaceView; nodes: number }) {
   const items: Array<{ id: NetworkWorkspaceView; label: string; count: ReactNode; icon: ReactNode }> = [
-    { id: 'networks', label: 'Networks', count: networks, icon: <Network size={15} /> },
-    { id: 'nodes', label: 'Nodes', count: nodes, icon: <MonitorDot size={15} /> },
+    { id: 'nodes', label: 'List', count: nodes, icon: <MonitorDot size={15} /> },
     { id: 'map', label: 'Map', count: null, icon: <Globe size={15} /> },
   ]
   return <nav className="network-workspace-tabs" aria-label="Network workspace views">{items.map((item) => <Link key={item.id} to={item.id === 'networks' ? '/networks' : `/networks?view=${item.id}`} aria-current={view === item.id ? 'page' : undefined}><span aria-hidden="true">{item.icon}</span><span>{item.label}</span>{item.count !== null && <em aria-hidden="true">{item.count}</em>}</Link>)}</nav>
