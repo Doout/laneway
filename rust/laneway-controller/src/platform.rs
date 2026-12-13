@@ -1,5 +1,9 @@
 //! Opt-in operator plane. No instance HTTP API is mounted on this listener.
+mod dashboard;
+mod provisioner;
+
 use anyhow::{Context, Result, ensure};
+use dashboard::{directory, tenant_action};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
     Method, Request, Response, StatusCode,
@@ -15,7 +19,6 @@ use std::{
     collections::BTreeMap,
     convert::Infallible,
     ffi::OsString,
-    fmt::Write as _,
     fs::{self, DirBuilder, File, OpenOptions},
     io::{Read, Write},
     net::SocketAddr,
@@ -27,7 +30,7 @@ use std::{
 use subtle::ConstantTimeEq;
 use tokio::{net::TcpListener, sync::Semaphore, time::timeout};
 
-const USAGE: &str = "usage: laneway-controller platform init STATE_DIR | serve STATE_DIR ACTIVE_MANIFEST 127.0.0.1:PORT | stage STATE_DIR ACTIVE_MANIFEST SLUG PROVISION_JSON";
+const USAGE: &str = "usage: laneway-controller platform init STATE_DIR | serve STATE_DIR ACTIVE_MANIFEST 127.0.0.1:PORT [PROVISIONER_SOCKET] | stage STATE_DIR ACTIVE_MANIFEST SLUG PROVISION_JSON";
 const LIMIT: u64 = 262_144;
 const SESSION_AGE: Duration = Duration::from_secs(8 * 60 * 60);
 const COOKIE: &str = "__Host-laneway-platform";
@@ -37,13 +40,20 @@ pub fn command(args: impl Iterator<Item = OsString>) -> Result<()> {
     let args: Vec<_> = args.collect();
     match args.as_slice() {
         [verb, state] if verb == "init" => init(Path::new(state)),
-        [verb, state, active, address] if verb == "serve" => {
+        [verb, state, active, address, socket @ ..] if verb == "serve" && socket.len() <= 1 => {
             let address: SocketAddr = address.to_str().context(USAGE)?.parse()?;
             ensure!(
                 address.ip().is_loopback() && address.port() > 0,
                 "use a fixed loopback listener"
             );
-            let state = State::open(Path::new(state), Path::new(active))?;
+            let mut state = State::open(Path::new(state), Path::new(active))?;
+            if let Some(path) = socket.first().map(Path::new) {
+                ensure!(
+                    path.is_absolute(),
+                    "provisioner socket path must be absolute"
+                );
+                state.provisioner = Some(path.to_owned());
+            }
             tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()?
@@ -79,6 +89,7 @@ struct State {
     manifest: PathBuf,
     auth_digest: [u8; 32],
     sessions: Mutex<BTreeMap<[u8; 32], Instant>>,
+    provisioner: Option<PathBuf>,
 }
 
 impl State {
@@ -107,6 +118,7 @@ impl State {
             manifest: manifest.canonicalize()?,
             auth_digest: Sha256::digest(credential.as_bytes()).into(),
             sessions: Mutex::default(),
+            provisioner: None,
         };
         load_manifest(&state.manifest)?;
         state.db()?;
@@ -345,41 +357,9 @@ fn register_relay(deployment: &Deployment, certificate: &Path, endpoint: String)
     Ok(())
 }
 
-fn directory(state: &State) -> Result<String> {
-    let (manifest, base) = load_manifest(&state.manifest)?;
-    let mut entries = BTreeMap::new();
-    let db = state.db()?;
-    let mut query = db.prepare("SELECT slug, candidate_base FROM requests ORDER BY slug")?;
-    for row in query.query_map([], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
-    })? {
-        let (slug, staged) = row?;
-        ensure!(valid_slug(&slug), "invalid platform record");
-        let status = match staged {
-            Some(hash) if hash == base => "Staged · awaiting activation",
-            Some(_) => "Staged · active manifest changed",
-            None => "Reserved · awaiting staging",
-        };
-        entries.insert(slug, status);
-    }
-    for tenant in manifest.tenants {
-        entries.insert(tenant.slug, "Configured");
-    }
-    let mut rows = String::new();
-    for (slug, status) in entries {
-        let host = format!("{slug}.{}", manifest.domain);
-        let name = if status == "Configured" {
-            format!("<a href=\"https://{host}/\">{host}</a>")
-        } else {
-            host
-        };
-        writeln!(rows, "<tr><td>{name}</td><td>{status}</td></tr>")?;
-    }
-    Ok(platform_page(include_str!("platform.html")).replace("<!-- tenants -->", &rows))
-}
-
 fn platform_page(template: &str) -> String {
     template
+        .replace("<!-- platform script -->", include_str!("platform.js"))
         .replace("<!-- platform styles -->", include_str!("platform.css"))
         .replace(
             "<!-- platform brand -->",
@@ -499,28 +479,28 @@ async fn response(
                 let pairs = form_urlencoded::parse(&body.to_bytes())
                     .into_owned()
                     .collect::<Vec<_>>();
-                if let [(key, slug)] = pairs.as_slice()
-                    && key == "slug"
-                {
-                    let slug = slug.clone();
-                    match tokio::task::spawn_blocking(move || reserve(&state, &slug)).await {
-                        Ok(Ok(true)) => {
-                            let mut value = reply(StatusCode::SEE_OTHER, "");
-                            value
-                                .headers_mut()
-                                .insert("location", hyper::header::HeaderValue::from_static("/"));
-                            value
-                        }
-                        Ok(Ok(false)) => reply(
-                            StatusCode::CONFLICT,
-                            "Name is invalid, reserved, already in use, or the queue is full.",
+                let form = match pairs.as_slice() {
+                    [(key, slug)] if key == "slug" => Some((String::new(), slug.clone())),
+                    [(key, action), (name, slug)] if key == "action" && name == "slug" => {
+                        Some((action.clone(), slug.clone()))
+                    }
+                    _ => None,
+                };
+                if let Some((action, slug)) = form {
+                    match tokio::task::spawn_blocking(move || tenant_action(&state, &action, &slug))
+                        .await
+                    {
+                        Ok(Ok(response)) => response,
+                        _ => reply(
+                            StatusCode::SERVICE_UNAVAILABLE,
+                            "Could not complete the tenant action.",
                         ),
-                        _ => reply(StatusCode::SERVICE_UNAVAILABLE, "Could not reserve tenant."),
                     }
                 } else {
-                    reply(StatusCode::BAD_REQUEST, "Provide one tenant slug.")
+                    reply(StatusCode::BAD_REQUEST, "Provide one tenant subdomain.")
                 }
             }
+
             (&Method::POST, "/tenants") => {
                 reply(StatusCode::FORBIDDEN, "Submit from the Platform console.")
             }
@@ -574,17 +554,39 @@ fn sign_in(failed: bool) -> Response<Full<Bytes>> {
     )
 }
 
+fn content_policy() -> &'static str {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    static POLICY: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let hash = STANDARD.encode(Sha256::digest(include_bytes!("platform.js")));
+        format!(
+            "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{hash}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        )
+    });
+    &POLICY
+}
+
 fn reply(status: StatusCode, body: impl Into<Bytes>) -> Response<Full<Bytes>> {
-    Response::builder().status(status)
+    Response::builder()
+        .status(status)
         .header("cache-control", "no-store")
+        // Platform form posts must retain their same-origin Origin header.
+        .header("referrer-policy", "same-origin")
         .header("x-content-type-options", "nosniff")
-        .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
-        .body(Full::new(body.into())).expect("static response headers")
+        .header("content-security-policy", content_policy())
+        .body(Full::new(body.into()))
+        .expect("static response headers")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sign_in_form_keeps_same_origin_submission_metadata() {
+        for failed in [false, true] {
+            assert_eq!(sign_in(failed).headers()["referrer-policy"], "same-origin");
+        }
+    }
 
     #[test]
     fn sessions_expire_and_cannot_be_reused_after_revocation() {
@@ -593,6 +595,7 @@ mod tests {
             manifest: PathBuf::new(),
             auth_digest: [0; 32],
             sessions: Mutex::default(),
+            provisioner: None,
         };
         let now = Instant::now();
         let token = state.start_session(None, now).unwrap();

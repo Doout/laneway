@@ -6,26 +6,51 @@
   <title>Sign in · Laneway Platform</title>
   <style><!-- platform styles --></style>
 </head>
-<body>
-  <header class="app-bar">
-    <div class="app-bar-inner">
-      <!-- platform brand -->
-    </div>
-  </header>
-  <main class="sign-in">
-    <h1>Sign in</h1>
-    <form class="form-stack" method="post" action="/platform/sign-in">
-      <label>
-        Username
-        <input name="username" autocomplete="username" autocapitalize="none" required maxlength="64">
+<body class="login">
+  <main>
+    <!-- platform brand -->
+    <form class="stack" method="post" action="/platform/sign-in">
+      <div>
+        <h1>Operator sign in</h1>
+        <p>Use your Platform account to manage instances.</p>
+      </div>
+      <label>Username
+        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="64">
       </label>
-      <label>
-        Password
+      <label>Password
         <input type="password" name="password" autocomplete="current-password" required maxlength="128">
       </label>
       <!-- error -->
-      <button class="primary-button" type="submit">Sign in</button>
+      <button class="primary">Sign in <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
     </form>
   </main>
+  <div class="art" aria-hidden="true">
+    <svg viewBox="0 0 600 600" fill="none">
+      <defs>
+        <linearGradient id="edge"><stop stop-color="#489fff"/><stop offset=".5" stop-color="#1578eb"/><stop offset=".51" stop-color="#0a5aca"/><stop offset="1" stop-color="#2f8fff"/></linearGradient>
+        <linearGradient id="surface" x2=".85" y2="1"><stop stop-color="#61bbff"/><stop offset="1" stop-color="#0768e8"/></linearGradient>
+        <path id="tile" d="M179 283q-19-11 0-22l102-59q19-11 38 0l102 59q19 11 0 22l-102 59q-19 11-38 0Z"/>
+        <g id="layer" stroke="currentColor" stroke-width="1.2">
+          <path d="M169.5 272v15q0 6 9.5 11l102 59q19 11 38 0l102-59q9.5-5 9.5-11v-15" fill="var(--slab)"/>
+          <use href="#tile" fill="var(--face)"/>
+        </g>
+        <g id="node">
+          <circle r="14" fill="var(--face)" stroke="currentColor"/>
+          <circle r="5" fill="#2389fa"/>
+        </g>
+        <g id="route" stroke="currentColor">
+          <path d="M-80 236 98 339l75-43m-52-210 83 48v52l65 38m-310 35 80-46 55 32 100-58M-40 465l190-110 74 43v48l105 61" />
+          <use href="#node" x="94" y="245"/><use href="#node" x="204" y="134"/><use href="#node" x="224" y="446"/>
+        </g>
+      </defs>
+      <use href="#route"/><use href="#route" transform="rotate(180 300 300)"/>
+      <use href="#layer" y="70"/><use href="#layer" y="18"/>
+      <g transform="translate(0 -34)">
+        <path d="M169.5 272v15q0 6 9.5 11l102 59q19 11 38 0l102-59q9.5-5 9.5-11v-15" fill="url(#edge)"/>
+        <use href="#tile" fill="url(#surface)" stroke="#91ceff" stroke-width="1.5"/>
+        <path fill="white" transform="matrix(1.55 .89 -1.55 .89 300 215)" d="M13 32.5 22 28v20.5L13 53V32.5Zm14.5-12.5 9-4.5v26l-9 4.5V20Zm14.5 7 9-4.5v18L42 45V27Z"/>
+      </g>
+    </svg>
+  </div>
 </body>
 </html>
