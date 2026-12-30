@@ -77,7 +77,9 @@ export function UserDetailPage() {
   const teamIds = new Set((inventory?.accessMemberships ?? []).filter((member) => member.user_id === user.user_id).map((member) => member.team_id))
   const teams = (inventory?.accessTeams ?? []).filter((team) => teamIds.has(team.team_id))
   const grants = [...(inventory?.accessGrants ?? []), ...(inventory?.resourceGrants ?? [])].filter((grant) => grant.subject_kind === 'user' && grant.subject_id === user.user_id)
+  const teamGrants = [...(inventory?.accessGrants ?? []), ...(inventory?.resourceGrants ?? [])].filter(grant => grant.subject_kind === 'team' && teamIds.has(grant.subject_id))
   const canManage = hasPermission('acl.manage', user.network_id)
+  const canReadNodes = hasPermission('node.read', user.network_id)
   const epoch = inventory?.network?.configuration_epoch
   const canOffboard = canManage && hasPermission('node.manage', user.network_id) && hasPermission('enrollment.issue', user.network_id)
   async function offboard() {
@@ -107,8 +109,14 @@ export function UserDetailPage() {
     <ErrorMessage value={error} />
     <div className="people-relationships">
     <Section title="Teams" meta={`${teams.length} assigned`}>{teams.length ? <div className="resource-list">{teams.map((team) => <ResourceLink key={team.team_id} to={`/teams/${team.team_id}`} icon={<Users size={18} />} title={team.name} />)}</div> : <div className="inline-empty">Not in a team.</div>}</Section>
-    <Section title="Access grants" meta={`${grants.length} direct`}>{grants.length ? <div className="resource-list">{grants.map((grant) => <AccessGrantRow key={grant.grant_id} grant={grant} inventory={inventory} remove={canManage ? removeGrant : undefined} />)}</div> : <div className="inline-empty">No direct grants. Team grants may still apply.</div>}</Section>
-    <Section title="Devices" meta={`${nodes.length} current`}>{nodes.length ? <div className="resource-list">{nodes.map((node) => <ResourceLink key={node.node_id} to={`/nodes/${node.node_id}`} icon={<MonitorDot size={18} />} title={node.name || node.node_id} meta={node.enrollment_class} state={<Status tone={nodeState(node).tone}>{nodeState(node).label}</Status>} />)}</div> : <div className="inline-empty">No devices assigned.</div>}</Section>
+    <Section title="Access grants" meta={`${grants.length} direct`}>{grants.length ? <div className="resource-list">{grants.map((grant) => <AccessGrantRow key={grant.grant_id} grant={grant} inventory={inventory} remove={canManage ? removeGrant : undefined} />)}</div> : <div className="inline-empty">No direct grants.</div>}</Section>
+    {teamGrants.length > 0 && <Section title="Team grants" meta={countLabel(teamGrants.length, 'grant')}>
+      {teamGrants.map(grant => <Link className="instance-row" key={grant.grant_id} to={'/teams/' + grant.subject_id}>
+        <Users size={18} /><div><strong>{teams.find(team => team.team_id === grant.subject_id)?.name ?? 'Team'}</strong>
+          <AccessGrantRow grant={grant} inventory={inventory} /></div><ChevronRight size={16} />
+      </Link>)}
+    </Section>}
+    {canReadNodes && <Section title="Devices" meta={`${nodes.length} current`}>{nodes.length ? <div className="resource-list">{nodes.map((node) => <ResourceLink key={node.node_id} to={`/nodes/${node.node_id}`} icon={<MonitorDot size={18} />} title={node.name || node.node_id} meta={inventory?.deviceLimits?.some(limit => limit.node_id === node.node_id) ? 'Limited access' : 'Follows owner access'} state={<Status tone={nodeState(node).tone}>{nodeState(node).label}</Status>} />)}</div> : <div className="inline-empty">No devices assigned.</div>}</Section>}
     </div>
     <details className="people-disclosure"><summary>User details</summary>
       <dl className="people-properties"><div><dt>User ID</dt><dd><code>{user.user_id}</code></dd></div><div><dt>Network ID</dt><dd><code>{user.network_id}</code></dd></div><div><dt>Created</dt><dd>{time(user.created_at_unix_seconds)}</dd></div></dl>
@@ -143,10 +151,14 @@ function CreateAccessSubject({ kind }: { kind: 'user' | 'team' }) {
   const { inventory, changeConfiguration, refresh } = useControlPlane()
   const navigate = useNavigate()
   const [name, setName] = useState('')
+  const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!inventory?.network) return
+    if (!inventory?.network || creating) return
+    if (!name.trim()) return setError('Enter a name.')
+    setCreating(true)
+    setError('')
     try {
       const created = await changeConfiguration<ControllerAccessUser | ControllerAccessTeam>(`/v1/admin/networks/${inventory.network.network_id}/${kind === 'user' ? 'users' : 'teams'}`, { method: 'POST', body: { name: name.trim() } })
       await refresh()
@@ -155,16 +167,16 @@ function CreateAccessSubject({ kind }: { kind: 'user' | 'team' }) {
         return
       }
       navigate(kind === 'user' ? `/users/${(created as ControllerAccessUser).user_id}` : `/teams/${(created as ControllerAccessTeam).team_id}`)
-    } catch (cause) { setError(cause instanceof Error ? cause.message : `${kind === 'user' ? 'User' : 'Team'} creation failed.`) }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : `${kind === 'user' ? 'User' : 'Team'} creation failed.`) } finally { setCreating(false) }
   }
   const directory = kind === 'user' ? '/users' : '/teams'
   return <div className="people-editor">
     <PeopleBack to={directory}>All {kind}s</PeopleBack><PageHeader title={`Create ${kind}`} />
     <FormStack onSubmit={submit}>
       <div className="people-editor__context">{kind === 'user' ? <UserRound size={18} /> : <Users size={18} />}<span>Network<strong>{inventory?.network?.name ?? 'No network selected'}</strong></span></div>
-      <Field label="Name"><input autoFocus value={name} onChange={event => setName(event.target.value)} /></Field>
+      <Field label="Name"><input required autoFocus disabled={creating} value={name} onChange={event => setName(event.target.value)} /></Field>
       <ErrorMessage value={error} />
-      <div className="button-row"><Button type="submit" variant="primary">Create {kind}</Button><Button to={directory} variant="quiet">Cancel</Button></div>
+      <div className="button-row"><Button type="submit" variant="primary" disabled={creating}>Create {kind}</Button><Button to={directory} variant="quiet">Cancel</Button></div>
     </FormStack>
   </div>
 }
@@ -229,6 +241,8 @@ export function CreateGrantPage({ subjectKind }: { subjectKind: 'user' | 'team' 
   const subjectId = subjectKind === 'user' ? userId : teamId
   const { inventory, changeConfiguration, refresh } = useControlPlane()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const [pending, setPending] = useState(false)
   const [targetKind, setTargetKind] = useState<'network' | 'node' | 'exit' | 'resource'>('resource')
   const [resourceId, setResourceId] = useState('')
   const [serviceId, setServiceId] = useState('')
@@ -241,6 +255,7 @@ export function CreateGrantPage({ subjectKind }: { subjectKind: 'user' | 'team' 
   const services = inventory?.services.filter(item => item.enabled) ?? []
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (pending) return
     if (!inventory?.network || !subjectId || !subject) return setError('Choose a user or team in this network.')
     const named = targetKind === 'resource'
     if (named && (!resources.some(item => item.resource_id === resourceId) || !services.some(item => item.service_id === serviceId))) {
@@ -249,6 +264,8 @@ export function CreateGrantPage({ subjectKind }: { subjectKind: 'user' | 'team' 
     if (!named && targetKind !== 'network' && !choices.some(node => node.node_id === nodeId)) return setError('Choose a valid node.')
     const target = named ? { resource_id: resourceId, service_id: serviceId } : { target_kind: targetKind, ...(targetKind === 'network' ? {} : { node_id: nodeId }) }
     const path = named ? 'resource-access-grants' : 'access-grants'
+    setPending(true)
+    setError('')
     try {
       await changeConfiguration(`/v1/admin/networks/${inventory.network.network_id}/${path}`, {
         method: 'POST', body: { subject_kind: subjectKind, subject_id: subjectId, ...target },
@@ -257,12 +274,14 @@ export function CreateGrantPage({ subjectKind }: { subjectKind: 'user' | 'team' 
       navigate(back)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Access grant failed.')
-    }
+    } finally { setPending(false) }
   }
   const subject = subjectKind === 'user' ? inventory?.accessUsers.find(user => user.user_id === subjectId) : inventory?.accessTeams.find(team => team.team_id === subjectId)
-  const back = subjectKind === 'user' ? `/users/${subjectId}` : `/teams/${subjectId}`
+  const device = subjectKind === 'user' && userId && activeNodes.find(node => node.user_id === userId && node.node_id === params.get('device'))
+  const limited = device && inventory?.deviceLimits?.some(limit => limit.node_id === device.node_id)
+  const back = device ? '/nodes/' + device.node_id : subjectKind === 'user' ? `/users/${subjectId}` : `/teams/${subjectId}`
   return <div className="people-editor">
-    <PeopleBack to={back}>{subject?.name ?? (subjectKind === 'user' ? 'User details' : 'Team details')}</PeopleBack>
+    <PeopleBack to={back}>{(device && device.name) || subject?.name || (subjectKind === 'user' ? 'User details' : 'Team details')}</PeopleBack>
     <PageHeader title="Grant access" />
     <FormStack onSubmit={submit}>
       <div className="people-editor__context"><KeyRound size={18} /><span>{subjectKind === 'user' ? 'User' : 'Team'}<strong>{subject?.name ?? subjectId}</strong></span></div>
@@ -279,12 +298,15 @@ export function CreateGrantPage({ subjectKind }: { subjectKind: 'user' | 'team' 
         {(!resources.length || !services.length) && <Callout><Link to="/access/catalog">Add a resource and a service</Link> first, or choose another access scope.</Callout>}
       </> : targetKind === 'network' ? <Callout>Network access does not include exit nodes.</Callout> : <Field label={targetKind === 'exit' ? 'Exit node' : 'Node'}><select value={nodeId} onChange={event => setNodeId(event.target.value)}><option value="">Choose node</option>{choices.map(node => <option key={node.node_id} value={node.node_id}>{node.name || node.node_id}</option>)}</select></Field>}
       <ErrorMessage value={error} />
+      <p>Devices that follow the owner receive this grant automatically. {device && limited
+        ? 'After saving, select the new grant in Edit access for ' + device.name + '.'
+        : 'Devices with individual limits keep their current selection.'}</p>
       {subject && <Callout>
         <strong>{subject.name}</strong>{subjectKind === 'team' && ' · ' + inventory?.accessMemberships.filter(member => member.team_id === subjectId).length + ' members'}
         {targetKind === 'resource' ? ' will receive access to ' + (resources.find(item => item.resource_id === resourceId)?.name ?? 'the selected resource') + ' via ' + (services.find(item => item.service_id === serviceId)?.name ?? 'the selected service') + '.'
           : targetKind === 'network' ? ' will receive access to the entire network except exits.' : ' will receive access to ' + (choices.find(item => item.node_id === nodeId)?.name ?? 'the selected device') + '.'}
       </Callout>}
-      <div className="button-row"><Button type="submit" variant="primary">Grant access</Button><Button to={back} variant="quiet">Cancel</Button></div>
+      <div className="button-row"><Button type="submit" disabled={pending} variant="primary">{pending ? 'Saving…' : 'Grant access'}</Button><Button to={back} variant="quiet">Cancel</Button></div>
     </FormStack>
   </div>
 }

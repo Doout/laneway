@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '../../components/ui'
 import { zInvitationPage } from '../../generated/management-v1/generated/zod.gen'
 import type { InvitationPage } from '../../generated/management-v1/generated/types.gen'
@@ -48,6 +49,7 @@ export function Invitations({ network }: { network: string }) {
           <small>{user?.name ?? token.user_id ?? 'Unassigned'} · {token.enrollment_class}</small>
           <small>{token.state === 'consumed' ? `Used ${time(token.consumed_at_unix_seconds)}` : `${pending ? 'Expires' : 'Expired'} ${time(token.expires_at_unix_seconds)}`}</small>
         </span>
+        {token.state === 'consumed' && token.node_id && <DeviceLink id={token.node_id} />}
         {pending && hasPermission('enrollment.issue', network) && <Button variant="danger" onClick={() => {
           if (window.confirm(`Cancel the unused invitation for ${name}?`)) void load(undefined, token.token_id)
         }}>Cancel invitation</Button>}
@@ -61,10 +63,12 @@ export function Invitations({ network }: { network: string }) {
   </details>
 }
 
-export function InvitationStatus({ id, expires }: { id: string; expires: number }) {
-  const { inventory, hasPermission, request } = useControlPlane()
+export function InvitationStatus({ id, expires, restricted }: { id: string; expires: number; restricted?: boolean }) {
+  const { inventory, hasPermission, request, refresh } = useControlPlane()
   const network = inventory?.network?.network_id
-  const [status, setStatus] = useState('Waiting for the Mac to accept the invitation…')
+  const waiting = 'Waiting for the device to join…'
+  const [status, setStatus] = useState(waiting)
+  const [device, setDevice] = useState<string>()
   const canRead = network && hasPermission('node.read', network)
   useEffect(() => {
     if (!canRead) return
@@ -72,13 +76,30 @@ export function InvitationStatus({ id, expires }: { id: string; expires: number 
     let timer: ReturnType<typeof setTimeout>
     async function check() {
       try {
-        const page = zInvitationPage.parse(await request('/v1/admin/networks/' + network + '/enrollment-tokens?limit=25', { signal: controller.signal }))
-        if (controller.signal.aborted) return
-        const record = page.tokens.find(item => item.network_id === network && item.token_id === id)
-        if (!record) throw new Error()
-        if (record.state === 'consumed') return setStatus('Invitation accepted. Check Devices for connection status.')
+        let cursor = ''
+        let record: InvitationPage['tokens'][number] | undefined
+        do {
+          const query = new URLSearchParams({ limit: '250' })
+          if (cursor) query.set('after', cursor)
+          const page = zInvitationPage.parse(await request('/v1/admin/networks/' + network + '/enrollment-tokens?' + query, { signal: controller.signal }))
+          if (controller.signal.aborted) return
+          if (page.tokens.some(item => item.network_id !== network)) throw new Error()
+          record = page.tokens.find(item => item.token_id === id)
+          if (page.next_after && (page.next_after !== page.tokens.at(-1)?.token_id || (cursor && cursor <= page.next_after))) throw new Error()
+          cursor = page.next_after ?? ''
+        } while (!record && cursor && cursor > id)
+        if (!record) {
+          setStatus('Invitation no longer available. Check People → Invitations.')
+          return
+        }
+        if (record.state === 'consumed') {
+          setStatus('Device enrolled. Check its connection and access.')
+          setDevice(record.node_id)
+          await refresh()
+          return
+        }
         if (record.state === 'expired' || expires <= Date.now() / 1000) return setStatus('Invitation expired.')
-        setStatus('Waiting for the Mac to accept the invitation…')
+        setStatus(waiting)
       } catch {
         if (controller.signal.aborted) return
         setStatus('Invitation status unavailable. Check Invitations in People.')
@@ -88,6 +109,17 @@ export function InvitationStatus({ id, expires }: { id: string; expires: number 
     }
     void check()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [id, expires, request, network, canRead])
-  return canRead ? <p role="status">{status}</p> : null
+  }, [id, expires, request, network, canRead, refresh])
+  return canRead ? <div className="invitation-progress">
+    <p role="status">{status}{!device && restricted && status === waiting && ' It will start with no grants. Review its access here after it joins.'}</p>
+    {device ? <DeviceLink id={device} /> : hasPermission('acl.read', network) && <Link to="/invitations">View invitations</Link>}
+  </div> : null
+}
+
+function DeviceLink({ id }: { id: string }) {
+  const { inventory, refresh, hasPermission } = useControlPlane()
+  const node = inventory?.nodes.find(item => item.node_id === id)
+  return <Link className="button button--secondary" to={'/nodes/' + id} onClick={() => { if (!node) void refresh() }}>
+    {node?.user_id && hasPermission('acl.read', node.network_id) ? 'Review device access' : 'View device'}
+  </Link>
 }

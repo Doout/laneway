@@ -21,7 +21,9 @@ struct PrivateServices: View {
         }.frame(minHeight: 34)
       } else if let directory, directory.current(for: model.heartbeat) {
         if directory.services.isEmpty {
-          hint("No services shared with this Mac yet.").padding(.vertical, 7)
+          hint("No named services yet. Ask your administrator to check this Mac’s access in Devices.")
+            .padding(.vertical, 7)
+          Button("Refresh services", action: refresh).buttonStyle(.link)
         } else {
           results(directory)
         }

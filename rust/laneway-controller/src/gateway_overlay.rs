@@ -399,7 +399,9 @@ pub(crate) fn apply_policy(
         return Ok(());
     };
     let mut generated = Vec::with_capacity(4);
+    // Gateway access is separate from owner grants. A limited device cannot use it.
     if deadline > now
+        && !crate::access_admin::device_access::limited(tx, network, s.client)?
         && published(tx, &s, node)?
         && let Some(ip) = client_ip(tx, &s, now)?
     {

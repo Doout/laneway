@@ -441,6 +441,13 @@ export const zAccessManifest = z.object({
     resource_grants: z.array(zDesiredResourceGrant).max(128)
 }).strict();
 
+export const zDeviceGrantIds = z.array(zIdentifier).max(256).refine(uniqueStrings, 'grant IDs must be unique');
+
+export const zDeviceAccessRequest = z.object({
+    inherit: z.boolean(),
+    grant_ids: zDeviceGrantIds
+}).strict().refine((value) => !value.inherit || value.grant_ids.length === 0, 'inherited access cannot specify grants');
+
 export const zMutableRouteMode = z.enum(['nat', 'routed']);
 
 /**
@@ -940,7 +947,12 @@ export const zAccessInventory = z.object({
     grants: z.array(zAccessGrant),
     resources: z.array(zAccessResource),
     services: z.array(zAccessService),
-    resource_grants: z.array(zAccessResourceGrant)
+    resource_grants: z.array(zAccessResourceGrant),
+    device_limits: z.array(z.object({
+        network_id: zIdentifier,
+        node_id: zIdentifier,
+        grant_ids: zDeviceGrantIds
+    }).strict()).optional()
 }).strict();
 
 export const zAdministratorSession = z.object({
@@ -1062,7 +1074,8 @@ export const zEnrollmentToken = z.object({
         z.literal(8),
         z.literal(16),
         z.literal(24)
-    ]).optional()
+    ]).optional(),
+    start_restricted: z.boolean().optional()
 }).strict().refine((value) => value.enrollment_class === 'ephemeral'
     ? value.session_lifetime_seconds !== undefined
     : value.session_lifetime_seconds === undefined, 'session lifetime must match enrollment class');
@@ -1080,8 +1093,10 @@ export const zEnrollmentTokenRequest = z.object({
         z.literal(8),
         z.literal(16),
         z.literal(24)
-    ]).nullish()
+    ]).nullish(),
+    start_restricted: z.boolean().optional()
 }).strict().refine((value) => {
+    if (value.start_restricted && (!value.user_id || value.enabled_capabilities)) return false;
     const enrollmentClass = value.enrollment_class ?? 'durable';
     return enrollmentClass === 'ephemeral'
         ? value.session_lifetime_seconds != null && value.session_lifetime_seconds >= 300 && value.session_lifetime_seconds <= 86400
@@ -1103,6 +1118,7 @@ export const zInvitationPage = z.object({
         ]),
         created_at_unix_seconds: zUnixSeconds,
         expires_at_unix_seconds: zUnixSeconds,
+        node_id: zIdentifier.optional(),
         consumed_at_unix_seconds: zUnixSeconds.optional()
     }).strict()).max(1000)
 }).strict();
@@ -1348,6 +1364,8 @@ export const zCreateAdministratorRequest = z.object({
 /**
  * Automation-only bearer bound to one durable service principal, explicit operation grants, network scope, expiry, and revocation state. Origin or Sec-Fetch-* browser-context headers are rejected.
  */
+export const zDeviceGrantIdsWritable = z.array(zIdentifier).max(256);
+
 export const zIssuedServiceAccessTokenWritable = z.object({
     token: zServiceAccessToken
 }).strict();
@@ -2172,6 +2190,21 @@ export const zRevokeNodeQuery = z.object({
  * Updated network configuration epoch.
  */
 export const zRevokeNodeResponse = zEpoch;
+
+export const zSetDeviceAccessBody = zDeviceAccessRequest;
+
+export const zSetDeviceAccessPath = z.object({
+    node_id: zIdentifier
+}).strict();
+
+export const zSetDeviceAccessQuery = z.object({
+    expected_configuration_epoch: z.int().gte(1).lte(9007199254740991)
+}).strict();
+
+/**
+ * Updated network configuration epoch.
+ */
+export const zSetDeviceAccessResponse = zEpoch;
 
 export const zSetNodeCapabilitiesBody = zNodeCapabilitiesRequest;
 

@@ -42,6 +42,7 @@ pub(super) enum Route<'a> {
     RevokeCertificate(&'a str, &'a str),
     RevokeNode(&'a str),
     IssueNodeRecovery(&'a str),
+    DeviceAccess(&'a str),
     NodeCapabilities(&'a str),
     RelayCollection(&'a str),
     RelayUpdate(&'a str),
@@ -130,6 +131,7 @@ impl<'a> Route<'a> {
             ] => RevokeCertificate(id, serial),
             ["", "v1", "admin", "nodes", id, "revoke"] => RevokeNode(id),
             ["", "v1", "admin", "nodes", id, "credential-recovery-grants"] => IssueNodeRecovery(id),
+            ["", "v1", "admin", "nodes", id, "access"] => DeviceAccess(id),
             ["", "v1", "admin", "nodes", id, "capabilities"] => NodeCapabilities(id),
             ["", "v1", "admin", "networks", id, "relays"] => RelayCollection(id),
             ["", "v1", "admin", "relays", id] => RelayUpdate(id),
@@ -180,7 +182,7 @@ impl<'a> Route<'a> {
             | Self::OperationalAlerts(_)
             | Self::NodeLocations(_) => "GET, HEAD",
             Self::NodeLocation(_) => "DELETE, PUT",
-            Self::NodeCapabilities(_) | Self::RelayUpdate(_) => "PUT",
+            Self::DeviceAccess(_) | Self::NodeCapabilities(_) | Self::RelayUpdate(_) => "PUT",
             Self::RelayCollection(_) => "GET, HEAD, POST",
             Self::AclRules(_) | Self::FleetUpdates(_) => "GET, HEAD, POST",
             Self::AclRule(_) => "DELETE, PUT",
@@ -463,6 +465,9 @@ async fn decode(
     location_provider: Option<&'static str>,
 ) -> Result<Action, Failure> {
     Ok(match route {
+        Route::DeviceAccess(node) => {
+            Action::SetDeviceAccess(parse(node)?, required_json_form(req).await?)
+        }
         Route::Inventory(net) => Action::Inventory(parse(net)?),
         Route::PlanAccess(net) => Action::PlanAccess(parse(net)?, required_json_form(req).await?),
         Route::ApplyAccess(net) => Action::ApplyAccess(parse(net)?, required_json_form(req).await?),

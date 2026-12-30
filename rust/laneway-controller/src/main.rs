@@ -33,6 +33,21 @@ fn main() -> Result<()> {
         Some("backup") => return database_copy(args, false),
         #[cfg(unix)]
         Some("restore") => return database_copy(args, true),
+        Some("migrate-device-access") => {
+            let usage = "usage: laneway-controller migrate-device-access DATABASE";
+            let path = args.next().context(usage)?;
+            ensure!(args.next().is_none(), "{usage}");
+            let applied = laneway_controller::migrate_device_access(Path::new(&path))?;
+            println!(
+                "device access schema 20 {}",
+                if applied {
+                    "applied"
+                } else {
+                    "already present"
+                }
+            );
+            return Ok(());
+        }
         Some("migrate-fleet") => {
             let path = args
                 .next()

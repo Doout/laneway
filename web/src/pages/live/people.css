@@ -27,9 +27,13 @@
 .people-relationships .resource-link, .people-relationships .access-grant-row { padding: 9px 3px; border-bottom: 1px solid var(--border); }
 .people-relationships .resource-link:hover { background: var(--surface-hover); }
 .people-relationships .access-grant-row > .resource-link { padding: 0; border: 0; }
-.people-relationships .inline-empty { padding: 12px 3px; background: transparent; }
+.people-relationships .inline-empty { display: block; min-height: 0; padding: 12px 3px; background: transparent; border: 0; }
+.people-disclosure .access-grant-row, .instance-row .access-grant-row { flex-wrap: wrap; gap: 8px; border: 0; background: transparent; border-radius: 0; padding: 4px 0; }
+.people-disclosure .access-grant-row { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.people-disclosure .access-grant-row strong, .instance-row .access-grant-row strong { white-space: normal; overflow-wrap: anywhere; }
 .people-disclosure { margin-top: 22px; border-block-start: 1px solid var(--border); }
 .people-disclosure summary { width: fit-content; padding: 10px 0; cursor: pointer; font-size: .8rem; font-weight: 600; color: var(--muted); }
+.people-disclosure > .button-row { margin-top: 14px; }
 .people-disclosure .summary-strip { margin: 4px 0; }
 .people-properties { display: grid; gap: 8px; margin: 4px 0 12px; }
 .people-properties > div { display: grid; grid-template-columns: 84px minmax(0,1fr); gap: 8px; font-size: .8rem; }

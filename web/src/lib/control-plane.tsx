@@ -52,8 +52,8 @@ export type AdministratorSession = {
 }
 
 export type IssuedEnrollmentToken =
-  | { kind: 'mac'; token: string; fingerprint: string; invitationId?: string; expires?: number }
-  | { kind: 'command'; token: string; heading: string; command: string }
+  | { kind: 'mac'; token: string; fingerprint: string; invitationId?: string; startRestricted?: boolean; expires?: number }
+  | { kind: 'command'; token: string; heading: string; command: string; invitationId?: string; startRestricted?: boolean; expires?: number; remembered?: boolean; interactive?: string }
   | { kind: 'node'; token: string; name: string; nodeClass: string; expiry: string }
   | { kind: 'user'; token: string; tokenId: string; subject: string; enrollment: string; networkName: string; leaseHours: number }
 
@@ -123,6 +123,7 @@ export type ControllerInventory = {
   certificates: ControllerCertificate[]
   resources: AccessInventory['resources']
   services: AccessInventory['services']
+  deviceLimits?: AccessInventory['device_limits']
   resourceGrants: AccessInventory['resource_grants']
   auditEvents: ControllerAuditEvent[]
   auditCursor?: string
@@ -932,7 +933,7 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
       const prefix = `/v1/admin/networks/${network.network_id}`
       const [nodeResult, accessResult, routeResult, ruleResult, relayResult, certificateResult, auditResult] = await Promise.all([
         hasPermission('node.read', network.network_id) ? validated(request(`${prefix}/nodes?limit=1000`), zNodes, 'nodes') : Promise.resolve({ nodes: [] }),
-        hasPermission('acl.read', network.network_id) ? validated(request(`${prefix}/access-subjects`), zAccessInventory, 'access records') : Promise.resolve({ users: [], teams: [], memberships: [], grants: [], resources: [], services: [], resource_grants: [] }),
+        hasPermission('acl.read', network.network_id) ? validated(request(`${prefix}/access-subjects`), zAccessInventory, 'access records') : Promise.resolve<AccessInventory>({ users: [], teams: [], memberships: [], grants: [], resources: [], services: [], resource_grants: [] }),
         hasPermission('route.read', network.network_id) ? validated(request(`${prefix}/routes?limit=1000`), zRoutes, 'routes') : Promise.resolve({ routes: [] }),
         hasPermission('acl.read', network.network_id) ? validated(request(`${prefix}/acl-rules?limit=1000`), readableRules, 'acl rules') : Promise.resolve({ acl_rules: [] }),
         hasPermission('relay.read', network.network_id) ? validated(request(`${prefix}/relays?limit=1000`), zRelays, 'relays') : Promise.resolve({ relays: [] }),
@@ -948,6 +949,7 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
         ...accessResult.resources,
         ...accessResult.services,
         ...accessResult.resource_grants,
+        ...(accessResult.device_limits ?? []),
         ...routeResult.routes,
         ...ruleResult.acl_rules,
         ...relayResult.relays,
@@ -955,6 +957,9 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
         ...auditResult.events,
       ].some((record) => record.network_id !== networkId)
       if (foreignInventory) throw new Error('Controller returned inventory outside the selected network scope.')
+      if (accessResult.device_limits && new Set(accessResult.device_limits.map(limit => limit.node_id)).size !== accessResult.device_limits.length) {
+        throw new Error('Controller returned conflicting limits for the same device.')
+      }
       const audit = hasPermission('audit.read_global') ? globalAuditResult : auditResult
       if (isCurrentRequest()) {
         setInventory({
@@ -973,6 +978,7 @@ export function ControlPlaneProvider({ children }: PropsWithChildren) {
           resources: accessResult.resources,
           services: accessResult.services,
           resourceGrants: accessResult.resource_grants,
+          deviceLimits: accessResult.device_limits,
           auditEvents: audit.events,
           auditCursor: audit.next_cursor,
         })

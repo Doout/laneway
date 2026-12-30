@@ -1,0 +1,13 @@
+.device-access { border-bottom: 1px solid var(--border); }
+.device-access .section__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.device-access p { margin: 8px 0 12px; font-size: .86rem; line-height: 1.5; overflow-wrap: anywhere; }
+.device-access fieldset { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: 8px; min-width: 0; padding: 0; border: 0; margin: 14px 0; }
+.device-access label, .device-grants > div { display: flex; align-items: baseline; gap: 10px; font-size: .86rem; line-height: 1.45; padding: 11px 10px; overflow-wrap: anywhere; }
+.device-access label { cursor: pointer; }
+.device-access fieldset label { border: 1px solid var(--border-strong); border-radius: var(--radius); font-weight: 580; }
+.device-access fieldset label:has(:checked) { background: var(--primary-soft); border-color: var(--primary); }
+.device-access input { flex: none; accent-color: var(--primary); margin: 0; width: 16px; height: 16px; align-self: flex-start; margin-top: 2px; }
+.device-access small { display: block; margin-top: 3px; color: var(--muted); font-size: .79rem; font-weight: 450; }
+.device-grants > * { border-bottom: 1px solid var(--border); }
+.device-grants label:hover { background: var(--surface-hover); }
+.device-access .button-row { margin-top: 14px; }

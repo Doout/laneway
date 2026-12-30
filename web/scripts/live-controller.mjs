@@ -91,8 +91,9 @@ async function serve(database, check) {
 }
 
 const client = file('laneway')
-const options = ['--controller', origin, '--controller-network-id', network, '--controller-service-id', service,
-  '--ca', file('ca.pem'), '--admin-token-file', file('access.token')]
+const connection = ['--controller', origin, '--controller-network-id', network, '--controller-service-id', service,
+  '--ca', file('ca.pem')]
+const options = [...connection, '--admin-token-file', file('access.token')]
 const plan = ['controller', 'access-plan', ...options, '--file', file('access.json')]
 async function checkAutomation() {
   const principal = await call('service-principals', {
@@ -132,11 +133,26 @@ try {
   await serve('main.db', async () => {
     const { grant } = await call('auth/bootstrap-grants', {})
     await call('auth/bootstrap', { username: 'owner', password, grant }, true)
+    const base = 'networks/' + network
+    const { user_id } = await call(base + '/users', { name: 'Morgan' })
+    const invite = await call('enrollment-tokens', { network_id: network, requested_name: 'Office',
+      expires_at_unix_seconds: Math.floor(Date.now() / 1000) + 600 })
+    write('office.token', invite.enrollment_token)
+    run(client, 'join', ...connection, '--name', 'Office', '--token-file', file('office.token'),
+      '--out-key', file('office.key'), '--out-cert', file('office.crt'), '--out-wireguard-key', file('office.wg'))
+    const [office] = (await call(base + '/nodes')).nodes
+    const resource = await call(base + '/resources', { name: 'Office files', target_kind: 'node', node_id: office.node_id })
+    const files = await call(base + '/services', { name: 'Files', protocol: 'tcp', ports: [{ first: 445, last: 445 }] })
+    const subject = { subject_kind: 'user', subject_id: user_id }
+    await call(base + '/access-grants', { ...subject, target_kind: 'network' })
+    const named = await call(base + '/resource-access-grants', { ...subject, resource_id: resource.resource_id, service_id: files.service_id })
     execFileSync('pnpm', ['exec', 'playwright', 'test', 'e2e/live-controller.spec.ts'], {
       cwd: web, stdio: 'inherit', env: { ...process.env, NODE_EXTRA_CA_CERTS: file('ca.pem'), LANEWAY_LIVE_E2E_URL: origin,
-        LANEWAY_LIVE_E2E_LOCAL_PIN: pin, LANEWAY_LIVE_E2E_NETWORK_ID: network,
+        LANEWAY_LIVE_E2E_OFFICE: office.ipv4_address, LANEWAY_LIVE_E2E_LOCAL_PIN: pin, LANEWAY_LIVE_E2E_NETWORK_ID: network,
         LANEWAY_LIVE_E2E_USERNAME: 'owner', LANEWAY_LIVE_E2E_PASSWORD: password },
     })
+    const after = await call(base + '/access-subjects')
+    assert.deepEqual(after.device_limits.map(item => item.grant_ids), [[named.grant_id]])
     await checkAutomation()
     run(controller, 'backup', 'main.db', 'snapshot.db')
   })
@@ -144,6 +160,8 @@ try {
   await serve('restored.db', async () => {
     const inventory = await call(`networks/${network}/access-subjects`)
     assert.equal(inventory.memberships.length, 1)
+    assert.equal(inventory.device_limits.length, 1)
+    assert.deepEqual(inventory.device_limits[0].grant_ids, [inventory.resource_grants[0].grant_id])
     const rejected = spawnSync(client, plan, { cwd, encoding: 'utf8' })
     assert.equal(rejected.status, 1)
     assert.match(rejected.stderr, /ERROR_CODE_UNAUTHENTICATED/)

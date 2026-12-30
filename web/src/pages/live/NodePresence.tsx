@@ -41,7 +41,7 @@ export function presenceLabel(record?: NodeLocation, unavailable = false, now = 
 export function NodePresence({ record, unavailable, compact }: { record?: NodeLocation; unavailable: boolean; compact?: boolean }) {
   const label = presenceLabel(record, unavailable)
   return <><Status tone={label === 'Online' ? 'positive' : 'muted'}>{label}</Status>
-    {record?.identity_active === false && <small>Node credentials inactive</small>}
-    <small>{record?.last_seen_unix_seconds ? `Last seen ${time(record.last_seen_unix_seconds)}` : 'No authenticated report yet'}</small>
-    {!compact && record?.public_ip && <small>Public IP <code>{record.public_ip}</code></small>}</>
+    {!unavailable && record?.identity_active === false && <small>Node credentials inactive</small>}
+    {!unavailable && record?.last_seen_unix_seconds ? <small>Last seen {time(record.last_seen_unix_seconds)}</small> : null}
+    {!unavailable && !compact && record?.public_ip && <small>Public IP <code>{record.public_ip}</code></small>}</>
 }

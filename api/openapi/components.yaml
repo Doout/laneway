@@ -1366,6 +1366,9 @@ components:
                 $ref: '#/components/schemas/UnixSeconds'
               expires_at_unix_seconds:
                 $ref: '#/components/schemas/UnixSeconds'
+              node_id:
+                $ref: '#/components/schemas/Identifier'
+                description: Device that redeemed this invitation, if available.
               consumed_at_unix_seconds:
                 $ref: '#/components/schemas/UnixSeconds'
     EnrollmentClass:
@@ -1412,6 +1415,9 @@ components:
           type: [integer, 'null']
           enum: [0, 8, 16, 24, null]
           description: Omission or null clears the capability mask to zero.
+        start_restricted:
+          type: boolean
+          description: Start a user device with zero grants. Requires device limits and no routing capabilities.
       allOf:
         - if:
             required: [enrollment_class]
@@ -1454,6 +1460,9 @@ components:
         enabled_capabilities:
           type: integer
           enum: [8, 16, 24]
+        start_restricted:
+          type: boolean
+          description: True when the device will start with zero grants.
     BootstrapBundleRequest:
       type: object
       additionalProperties: false
@@ -1882,6 +1891,36 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AccessResourceGrant'
+        device_limits:
+          type: array
+          description: Active devices with explicit allowlists. Omitted on controllers without device limits.
+          items:
+            type: object
+            additionalProperties: false
+            required: [network_id, node_id, grant_ids]
+            properties:
+              network_id:
+                $ref: '#/components/schemas/Identifier'
+              node_id:
+                $ref: '#/components/schemas/Identifier'
+              grant_ids:
+                $ref: '#/components/schemas/DeviceGrantIDs'
+    DeviceGrantIDs:
+      type: array
+      maxItems: 256
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/Identifier'
+    DeviceAccessRequest:
+      type: object
+      additionalProperties: false
+      required: [inherit, grant_ids]
+      properties:
+        inherit:
+          type: boolean
+          description: True removes the limit and requires an empty grant_ids list. False permits only the listed owner and team grants.
+        grant_ids:
+          $ref: '#/components/schemas/DeviceGrantIDs'
     CreateAccessSubjectRequest:
       type: object
       additionalProperties: false

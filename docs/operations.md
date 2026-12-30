@@ -18,14 +18,63 @@ separate, opt-in tenant deployment.
 Keep service keys private and keep the offline root CA key and recovery identity
 off the control-plane host. Laneway does not manage the host firewall.
 
+## Limit access for one device
+
+1. In **Devices**, choose **Add device**. Select **Pair a Mac** or
+   **Other personal device**, then choose the person who will use it.
+2. Under **Access after sign-in**, keep **Start with no grants** to review
+   access after the device joins. This is the default for administrators who
+   can manage access and view devices on a controller with device limits.
+   **Follow owner access** gives the device all current and future grants
+   assigned to the person or their teams.
+3. Follow the [Mac pairing steps](mac.md#invite-someone) or send the one-time
+   token privately. For a terminal connection, run the displayed command on
+   the device and paste the token at the prompt.
+4. After enrollment, choose **Review device access** on the invitation.
+   To return later, open **People → Invitations** or find the device under
+   **Devices**. Choose **Edit access** and **Only selected grants**.
+5. Select the services, devices, network or exits this device needs. Save,
+   then choose **Check access**. The device picks up the change when it
+   refreshes its policy. Cached policy can remain valid until its lease expires.
+
+For example, to allow only file sharing, select the specific file service
+and leave broader device and network grants unchecked. If the owner lacks
+that grant, use **Add a grant** on the device page. Creating an owner grant
+also gives it to every device that follows that owner. After saving the grant,
+select it separately on this device.
+
+A selection limits what this device can reach. Other devices keep their own
+settings. Selecting no grants leaves the device enrolled with no managed
+access. Limited devices also lose access to the separate Twingate gateway.
+Removing a team membership makes its grants inactive. Restoring membership
+can reactivate a previously selected grant. To retire a device, open
+**Device management and IDs** and choose **Revoke device**.
+
+### Enable device limits on an existing controller
+
+New Rust controller databases include schema 20. Startup leaves existing
+databases unchanged. For schema 18 or 19, stop the controller, then use the
+updated controller binary and a fresh backup path. Substitute the actual
+paths for both arguments.
+
+```sh
+laneway-controller backup DATABASE NEW_BACKUP_DATABASE
+laneway-controller migrate-device-access DATABASE
+```
+
+Restart with the matching controller and console. Existing devices and
+invitations retain their previous access. Check **Devices → Add device**
+for the access choice after selecting an owner. Older controllers require
+restoring the pre-upgrade backup to a separate database. That copy excludes
+changes made after the backup.
+
 ## Check a connection
 
-In **Overview**, open **Set up a private connection**. The console reads the
-current network each time you return. **Endpoint reports** shows the latest
-authenticated device reports. An expired report leaves the path and route
-health unknown. Acknowledging an alert records that someone saw it.
+Open the device in **Devices** and choose **Device reports** for recent
+authenticated reports. An expired report leaves path and route health
+unknown. Acknowledging an alert records that someone saw it.
 
-In **Access**, choose **Check a private connection**. Select the device and
+In **Access**, choose **Check access**. Select the device and
 enter the destination IP, protocol and port. Review the matching rule and
 the route findings. If all rules fit in the current view and the console
 understands every selector, you can preview enabling or disabling one rule.
@@ -34,7 +83,7 @@ and saves no changes. Open the service from the device to test connectivity.
 
 ## Give a person or team access
 
-In **Access**, open **Resources and services**. Add an enrolled device or
+In **Resources**, open **Catalog**. Add an enrolled device or
 an address range within an approved route. Then add a service, for example
 TCP port 443. Open the person or team in **People** and grant that service
 on the resource. Check the result from the person's device.

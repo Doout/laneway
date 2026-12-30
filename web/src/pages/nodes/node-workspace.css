@@ -141,7 +141,7 @@
 .node-token-workspace { width: min(100%, 50rem); }
 .node-token-workspace .token-box { border-style: solid; background: var(--surface-raised); }
 .node-token-workspace .section { padding-block: 16px; }
-.node-token-workspace .section pre { white-space: pre; overflow-x: auto; padding: 12px; border-left: 2px solid var(--border-strong); background: var(--surface-raised); }
+.node-token-workspace .section .connection-command { white-space: pre; overflow-x: auto; padding: 12px; border-left: 2px solid var(--border-strong); background: var(--surface-raised); }
 .node-token-workspace .section__header { margin-bottom: 8px; }
 .demo-node-directory .toolbar { padding-inline: 0; border: 0; background: transparent; }
 .demo-node-directory .nodes-workspace { gap: 20px; }
@@ -186,3 +186,12 @@
 .demo-node-directory .nodes-row-select .entity-title__icon { border: 0; background: none; width: 19px; height: 26px; }
 .demo-node-directory .nodes-row-select strong { white-space: normal; overflow-wrap: anywhere; }
 .node-revoke .nodes-confirm-form { max-width: 40rem; padding-top: 14px; border-top: 1px solid var(--border); }
+
+.node-token-workspace .pairing-check { font: 600 1.2rem var(--font-mono); letter-spacing: .06em; }
+.node-token-workspace .invitation-progress { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 10px 0 18px; border-block: 1px solid var(--border); padding: 14px 0; }
+.node-token-workspace .invitation-progress p { margin: 0; }
+.node-token-workspace .invitation-progress a:not(.button) { color: var(--primary); }
+.node-token-workspace .section .connection-command { white-space: pre-wrap; overflow-wrap: anywhere; }
+.node-token-workspace summary { cursor: pointer; color: var(--primary); font-size: .85rem; padding-block: 10px; }
+
+.device-presence { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; color: var(--muted); }

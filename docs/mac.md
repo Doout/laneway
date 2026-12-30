@@ -15,8 +15,8 @@ file manager or SSH client.
 4. Check the network address. Ask your administrator to read the second code
    to you. If the address or code differs, cancel. Otherwise select **The network
    and code match**, choose **Join network** and approve the macOS prompt.
-5. Open a service you have permission to use. For example, open the private
-   site your administrator shared. **Connected** means Laneway has a working
+5. If your administrator is reviewing this Mac, wait for them to grant
+   access and choose **Refresh services**. Open a service they shared. **Connected** means Laneway has a working
    network path and a valid policy. It cannot tell you whether the site is up.
 
 The switch next to your network name connects or disconnects this Mac.
@@ -71,14 +71,21 @@ link. The old link needs the private key that Laneway discarded when you quit.
 that HTTPS discovery works at the console address and that the network has
 a relay and an approved private route.
 
-1. In **People**, open the user's record. Review their direct and team grants.
-   This Mac gets the same access as their other devices.
-2. Choose **Enroll node**, name the Mac and select **Laneway for Mac**.
-   Paste the user's pairing code.
-3. Verify the user's identity over a separate channel. Enter the check code
-   they read to you, then choose **Create Mac invitation**.
-4. Send the link privately. It works once and expires 15 minutes after issue.
-   Read the second code to the user so they can compare it before joining.
+1. Open **Devices → Add device → Pair a Mac**. Choose the owner or add
+   a person, then name the Mac and paste their pairing code.
+2. Verify the user's identity over a separate channel. Enter the check code
+   they read to you.
+3. Under **Access after sign-in**, choose **Start with no grants** to limit
+   this Mac after enrollment, or **Follow owner access** to include every
+   current and future personal and team grant. If the choice is missing,
+   [enable device limits](operations.md#enable-device-limits-on-an-existing-controller)
+   before issuing a restricted invitation.
+4. Select **Create Mac invitation** and send the link privately. It works
+   once and expires 15 minutes after issue. Read the second code to the
+   user so they can compare it before joining.
+5. Once the Mac joins, choose **Review device access → Edit access**.
+   Select the grants it needs and save. You can also open the Mac under
+   **Devices** to [change its access later](operations.md#limit-access-for-one-device).
 
 If a connection drops during enrollment, check the user's devices and revoke
 any unused identity before issuing a replacement. When someone retires a Mac,

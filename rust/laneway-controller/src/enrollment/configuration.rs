@@ -98,6 +98,7 @@ impl SessionStore {
                 .context("node has no active peer record")?;
             let routes = routes(&tx, peer.net, epoch, now)?;
             let mut policy = snapshot_policy::compile(&tx, peer.net, epoch)?;
+            managed_policy::restrict_manual(&tx, peer.net, now, &peers, &routes, &mut policy)?;
             let exits = if let Some(user) = user {
                 managed_policy::apply(
                     &tx,

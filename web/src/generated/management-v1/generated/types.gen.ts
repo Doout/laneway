@@ -51,6 +51,14 @@ export type AccessInventory = {
     resources: Array<AccessResource>;
     services: Array<AccessService>;
     resource_grants: Array<AccessResourceGrant>;
+    /**
+     * Active devices with explicit allowlists. Omitted on controllers without device limits.
+     */
+    device_limits?: Array<{
+        network_id: Identifier;
+        node_id: Identifier;
+        grant_ids: DeviceGrantIds;
+    }>;
 };
 
 export type AccessManifest = {
@@ -545,6 +553,16 @@ export type DesiredResourceGrant = {
     present: boolean;
 };
 
+export type DeviceAccessRequest = {
+    /**
+     * True removes the limit and requires an empty grant_ids list. False permits only the listed owner and team grants.
+     */
+    inherit: boolean;
+    grant_ids: DeviceGrantIds;
+};
+
+export type DeviceGrantIds = Array<Identifier>;
+
 export const EndpointPlatform = {
     LINUX: 'linux',
     DARWIN: 'darwin',
@@ -621,6 +639,10 @@ export type EnrollmentToken = {
      */
     requested_name?: string;
     enabled_capabilities?: 8 | 16 | 24;
+    /**
+     * True when the device will start with zero grants.
+     */
+    start_restricted?: boolean;
 };
 
 export type EnrollmentTokenRequest = unknown & {
@@ -653,6 +675,10 @@ export type EnrollmentTokenRequest = unknown & {
      * Omission or null clears the capability mask to zero.
      */
     enabled_capabilities?: 0 | 8 | 16 | 24 | null;
+    /**
+     * Start a user device with zero grants. Requires device limits and no routing capabilities.
+     */
+    start_restricted?: boolean;
 };
 
 export type Epoch = {
@@ -705,6 +731,10 @@ export type InvitationPage = {
         state: 'pending' | 'consumed' | 'expired';
         created_at_unix_seconds: UnixSeconds;
         expires_at_unix_seconds: UnixSeconds;
+        /**
+         * Device that redeemed this invitation, if available.
+         */
+        node_id?: Identifier;
         consumed_at_unix_seconds?: UnixSeconds;
     }>;
 };
@@ -1218,6 +1248,8 @@ export type Username = string;
 /**
  * Automation-only bearer bound to one durable service principal, explicit operation grants, network scope, expiry, and revocation state. Origin or Sec-Fetch-* browser-context headers are rejected.
  */
+export type DeviceGrantIdsWritable = Array<Identifier>;
+
 export type IssuedServiceAccessTokenWritable = {
     token: ServiceAccessToken;
 };
@@ -3250,6 +3282,35 @@ export type RevokeNodeResponses = {
 };
 
 export type RevokeNodeResponse = RevokeNodeResponses[keyof RevokeNodeResponses];
+
+export type SetDeviceAccessData = {
+    body: DeviceAccessRequest;
+    path: {
+        node_id: Identifier;
+    };
+    query: {
+        expected_configuration_epoch: number;
+    };
+    url: '/v1/admin/nodes/{node_id}/access';
+};
+
+export type SetDeviceAccessErrors = {
+    /**
+     * Stable JSON error envelope.
+     */
+    default: ErrorEnvelope;
+};
+
+export type SetDeviceAccessError = SetDeviceAccessErrors[keyof SetDeviceAccessErrors];
+
+export type SetDeviceAccessResponses = {
+    /**
+     * Updated network configuration epoch.
+     */
+    200: Epoch;
+};
+
+export type SetDeviceAccessResponse = SetDeviceAccessResponses[keyof SetDeviceAccessResponses];
 
 export type SetNodeCapabilitiesData = {
     body: NodeCapabilitiesRequest;

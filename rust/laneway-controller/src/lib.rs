@@ -41,7 +41,7 @@ pub use network_create::{CreateNetwork, NetworkError};
 pub mod password;
 pub mod recovery;
 mod schema;
-pub use schema::migrate_fleet;
+pub use schema::{migrate_device_access, migrate_fleet};
 mod session_lifecycle;
 pub use session_lifecycle::IssuedSession;
 mod sessions;
