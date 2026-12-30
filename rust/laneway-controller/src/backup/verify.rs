@@ -10,7 +10,8 @@ use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
 
 // Hashes of the complete sqlite_schema rows produced by the public Go
-// migrations, followed by the additive fleet migration for schema 19.
+// migrations and the additive fleet and device access migrations.
+const DEVICE_SCHEMA: &str = "2dba9296007c6367a62208b7138f277ee2feabcfb70f15fc1d1664b6e488c8ea";
 const PUBLIC_SCHEMA: &str = "81b65788540fec2124e823e3da9fc472ba3e123231d8dfb6e13ea9f416f6193f";
 const FLEET_SCHEMA: &str = "346b3f6fdbfc4dee1b1cc079aea8bf1ec39b0816b2e051a7771b4c407afbcda1";
 
@@ -19,6 +20,14 @@ pub(super) fn database(tx: &Transaction<'_>, fleet: bool) -> Result<()> {
     sqlite(tx)?;
     identity(tx)?;
     access_policy(tx)?;
+    if crate::schema::supports_device_limits(tx)? {
+        let mut stmt = tx.prepare("SELECT d.grant_ids,n.user_id FROM device_access_limits d JOIN nodes n ON d.node_id=n.id")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            crate::access_admin::device_access::decode(row.get_ref(0)?.as_str()?)?;
+            Id::new(row.get(1)?)?;
+        }
+    }
     automation::validate_backup(tx)?;
     Ok(())
 }
@@ -45,7 +54,13 @@ pub(super) fn sqlite(tx: &Transaction<'_>) -> Result<()> {
 }
 
 fn layout(tx: &Transaction<'_>, fleet: bool) -> Result<()> {
-    let want = if fleet { FLEET_SCHEMA } else { PUBLIC_SCHEMA };
+    let want = if crate::schema::supports_device_limits(tx)? {
+        DEVICE_SCHEMA
+    } else if fleet {
+        FLEET_SCHEMA
+    } else {
+        PUBLIC_SCHEMA
+    };
     let mut hash = Sha256::new();
     let mut stmt = tx.prepare(
         "SELECT type,name,tbl_name,sql FROM sqlite_schema

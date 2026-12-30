@@ -28,7 +28,7 @@ impl Editor<'_, '_> {
     pub(super) fn invitations(&self, limit: usize, after: Option<Id>) -> Result<Value> {
         self.current_epoch()?;
         let mut stmt = self.tx.prepare(
-            "SELECT id,requested_name,user_id,enrollment_class,created_at,expires_at,consumed_at
+            "SELECT id,requested_name,user_id,enrollment_class,created_at,expires_at,consumed_at,consumed_by
              FROM enrollment_tokens WHERE network_id=?1 AND (?2 IS NULL OR id<?2)
              ORDER BY id DESC LIMIT ?3",
         )?;
@@ -37,6 +37,7 @@ impl Editor<'_, '_> {
             after.as_ref().map(Id::as_bytes),
             i64::try_from(limit)? + 1
         ])?;
+        let include_node = crate::schema::supports_device_limits(self.tx)?;
         let mut invitations = Vec::new();
         let mut last = None;
         while invitations.len() < limit {
@@ -61,6 +62,9 @@ impl Editor<'_, '_> {
                 token["user_id"] = json!(Id::new(user)?.to_string());
             }
             if let Some(when) = consumed {
+                if include_node && let Some(node) = row.get::<_, Option<[u8; 16]>>(7)? {
+                    token["node_id"] = json!(Id::new(node)?.to_string());
+                }
                 token["consumed_at_unix_seconds"] = json!(when);
             }
             invitations.push(token);

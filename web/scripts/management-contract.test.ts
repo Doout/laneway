@@ -24,6 +24,7 @@ import {
   zCreateAccessResourceRequest,
   zCreateAccessServiceRequest,
   zCreateServicePrincipalRequest,
+  zDeviceAccessRequest,
   zEnrollmentTokenRequest,
   zEndpointRuntimeReport,
   zEndpointStatus,
@@ -689,6 +690,20 @@ describe('administrator, enrollment, and audit invariants', () => {
     rejected(zAdministratorUpdateRequest, { access: null })
     rejected(zAdministratorUpdateRequest, { enabled: null })
     rejected(zAdministratorUpdateRequest, { access: null, enabled: null })
+  })
+
+  it('distinguishes an empty device selection from inheritance and checks restricted invites', () => {
+    const id = 'a'.repeat(32)
+    accepted(zDeviceAccessRequest, { inherit: false, grant_ids: [] })
+    accepted(zDeviceAccessRequest, { inherit: false, grant_ids: [id] })
+    accepted(zDeviceAccessRequest, { inherit: true, grant_ids: [] })
+    rejected(zDeviceAccessRequest, { inherit: true, grant_ids: [id] })
+    rejected(zDeviceAccessRequest, { inherit: false, grant_ids: [id, id] })
+    rejected(zDeviceAccessRequest, { grant_ids: [] })
+    const invite = { network_id: networkId, expires_at_unix_seconds: 2_000_000_000, start_restricted: true }
+    rejected(zEnrollmentTokenRequest, invite)
+    rejected(zEnrollmentTokenRequest, { ...invite, user_id: id, enabled_capabilities: 16 })
+    accepted(zEnrollmentTokenRequest, { ...invite, user_id: id, enrollment_class: 'remembered' })
   })
 
   it('requires ephemeral enrollment lifetimes and forbids them otherwise', () => {

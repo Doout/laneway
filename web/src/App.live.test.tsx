@@ -396,9 +396,9 @@ describe('shipped live application authorization', () => {
   })
 
   it.each([
-    { path: '/nodes/new', field: 'Node name', heading: 'Node token issued', command: /sudo laneway node install .* --token-file \.\/laneway\.code/, userId: '' },
-    { path: `/users/${'4'.repeat(32)}/enroll`, field: 'Device name', heading: 'Example User node token issued', command: /laneway connect .* --ephemeral --token-file \.\/laneway\.code/, userId: '4'.repeat(32) },
-  ])('renders the canonical one-time enrollment command for $path', async ({ path: initialPath, field, heading, command, userId }) => {
+    { path: '/nodes/new', field: 'Server or connector name', command: /sudo laneway node install .* --token-file \.\/laneway\.code/, userId: '' },
+    { path: `/users/${'4'.repeat(32)}/enroll`, field: 'Device name', command: /laneway connect .* --ephemeral --token-file \.\/laneway\.code/, userId: '4'.repeat(32) },
+  ])('renders the canonical one-time enrollment command for $path', async ({ path: initialPath, field, command, userId }) => {
     vi.stubEnv('MODE', 'live')
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
       const path = String(input)
@@ -414,8 +414,60 @@ describe('shipped live application authorization', () => {
     fireEvent.change(await screen.findByLabelText(field), { target: { value: 'test enrollment' } })
     fireEvent.click(screen.getByRole('button', { name: 'Issue token' }))
 
-    expect(await screen.findByRole('heading', { name: heading })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Invitation for test enrollment' })).toBeVisible()
+    if (userId) {
+      expect(screen.getByText(/^laneway connect .* --ephemeral$/)).toBeVisible()
+      fireEvent.click(screen.getByText('Use a token file instead'))
+    }
     expect(screen.getByText(command)).toBeVisible()
+  })
+
+  it.each([true, false])('shows only the owner’s grants and respects device edit permissions (manage=%s)', async manage => {
+    vi.stubEnv('MODE', 'live')
+    const node = '4'.repeat(32)
+    const owner = '5'.repeat(32)
+    const team = '6'.repeat(32)
+    const grant = '7'.repeat(32)
+    const base = { network_id: networkId, created_at_unix_seconds: 10 }
+    const permissions = ['network.list', 'node.read', 'acl.read', ...(manage ? ['acl.manage'] : [])]
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path.endsWith('/auth/session')) return response(session(permissions, { role: manage ? 'operator' : 'auditor' }))
+      if (path.includes('/networks?')) return managementResponse({ networks: [{ ...base, name: 'Home', ipv4_pool: '100.64.0.0/24', configuration_epoch: 1 }] })
+      if (path.includes('/nodes?')) return managementResponse({ nodes: [{ ...base, node_id: node, name: 'Laptop', user_id: owner, enrollment_class: 'remembered', enabled_capabilities: 0 }] })
+      if (path.includes('/node-locations?')) return managementResponse({ node_locations: [] })
+      if (path.includes('/acl-rules?')) return managementResponse({ acl_rules: [] })
+      if (path.includes('/access-subjects')) return managementResponse({
+        users: [{ ...base, user_id: owner, name: 'Alex', enabled: true, updated_at_unix_seconds: 10 }],
+        teams: [{ ...base, team_id: team, name: 'Support', updated_at_unix_seconds: 10 }],
+        memberships: [{ ...base, team_id: team, user_id: owner }],
+        grants: [
+          { ...base, grant_id: grant, subject_kind: 'team', subject_id: team, target_kind: 'network' },
+          { ...base, grant_id: '8'.repeat(32), subject_kind: 'user', subject_id: '9'.repeat(32), target_kind: 'node', node_id: node },
+        ],
+        resources: [], services: [], resource_grants: [],
+        device_limits: [{ network_id: networkId, node_id: node, grant_ids: [grant] }],
+      })
+      throw new Error('Unexpected request')
+    }))
+    renderPath('/nodes/' + node)
+    expect(await screen.findByText(/Team · Support/)).toBeVisible()
+    expect(screen.queryByText('Device · Laptop')).not.toBeInTheDocument()
+    const edit = screen.queryByRole('button', { name: 'Edit access' })
+    if (!manage) {
+      expect(edit).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: /Add a grant/ })).not.toBeInTheDocument()
+      return
+    }
+    expect(screen.getByRole('link', { name: 'Add a grant for Alex' })).toHaveAttribute('href', '/users/' + owner + '/grants/new?device=' + node)
+    fireEvent.click(edit!)
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    const save = screen.getByRole('button', { name: 'Save device access' })
+    expect(save).toBeDisabled()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Support/ }))
+    expect(save).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByText(/1 grant selected/)).toBeVisible()
   })
 
   it('binds Mac pairing to a remembered user and displays only the encrypted link', async () => {

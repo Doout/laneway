@@ -100,10 +100,20 @@ pub(super) fn read(tx: &Transaction<'_>, net: Id) -> Result<Value> {
             )
         },
     )?;
-    Ok(
-        json!({"users":users,"teams":teams,"memberships":memberships,"grants":grants,"resources":resources,
-        "services":services,"resource_grants":resource_grants}),
-    )
+    let mut result = json!({"users":users,"teams":teams,"memberships":memberships,"grants":grants,"resources":resources,
+        "services":services,"resource_grants":resource_grants});
+    if crate::schema::supports_device_limits(tx)? {
+        result["device_limits"] = Value::Array(rows(tx, net, &mut remaining,
+            "SELECT d.node_id,d.grant_ids FROM device_access_limits d JOIN nodes n ON n.id=d.node_id
+             WHERE d.network_id=? AND n.revoked_at IS NULL AND (n.lease_expires_at IS NULL OR n.lease_expires_at>unixepoch())
+             ORDER BY d.node_id", |r| {
+                let mut grants = super::device_access::decode(r.get_ref(1)?.as_str()?)?
+                    .into_iter().map(|id| id.to_string()).collect::<Vec<_>>();
+                grants.sort_unstable();
+                Ok(json!({"node_id":row_id(r,0)?.to_string(),"network_id":net.to_string(),"grant_ids":grants}))
+            })?);
+    }
+    Ok(result)
 }
 
 pub(super) fn named(tx: &Transaction<'_>, net: Id, id: Id, is_service: bool) -> Result<Value> {

@@ -24,6 +24,7 @@ const MAX_VALIDITY: i64 = 30 * 86400;
 pub struct IssueEnrollmentToken {
     network_id: String,
     user_id: String,
+    start_restricted: bool,
     label: String,
     expires_at_unix_seconds: i64,
     enrollment_class: String,
@@ -58,6 +59,7 @@ impl<'de> Deserialize<'de> for IssueEnrollmentToken {
                     match key.to_ascii_lowercase().as_str() {
                         "network_id" => field!(network_id),
                         "user_id" => field!(user_id),
+                        "start_restricted" => field!(start_restricted),
                         "label" => field!(label),
                         "expires_at_unix_seconds" => field!(expires_at_unix_seconds),
                         "enrollment_class" => field!(enrollment_class),
@@ -77,6 +79,8 @@ impl<'de> Deserialize<'de> for IssueEnrollmentToken {
 #[derive(Serialize)]
 pub struct IssuedEnrollmentToken {
     token_id: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    start_restricted: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     user_id: String,
     #[serde(serialize_with = "serialize_secret")]
@@ -117,6 +121,8 @@ fn serialize_secret<S: Serializer>(
 
 #[derive(Serialize)]
 struct Grant<'a> {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    start_restricted: bool,
     enrollment_class: &'a str,
     requested_name: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -218,7 +224,18 @@ impl IssueEnrollmentToken {
           VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
           params![id.as_bytes(),net.as_bytes(),hash,self.label,self.expires_at_unix_seconds,now,self.enrollment_class,lifetime,
             (!self.requested_name.is_empty()).then_some(&self.requested_name),i64::try_from(caps)?,user.as_ref().map(Id::as_bytes)])?;
+        if self.start_restricted {
+            ensure!(
+                user.is_some() && caps == 0 && crate::schema::supports_device_limits(tx)?,
+                invalid()
+            );
+            tx.execute(
+                "INSERT INTO restricted_invitations(token_id) VALUES(?)",
+                [id.as_bytes()],
+            )?;
+        }
         let details = serde_json::to_string(&Grant {
+            start_restricted: self.start_restricted,
             enrollment_class: &self.enrollment_class,
             requested_name: &self.requested_name,
             session_lifetime_seconds: lifetime,
@@ -229,6 +246,7 @@ impl IssueEnrollmentToken {
           (net.as_bytes(),actor_kind,actor.as_bytes(),id.as_bytes(),details,now))?;
         Ok(IssuedEnrollmentToken {
             token_id: id.to_string(),
+            start_restricted: self.start_restricted,
             user_id: self.user_id,
             enrollment_token: Zeroizing::new(URL_SAFE_NO_PAD.encode(raw.as_slice())),
             expires_at_unix_seconds: self.expires_at_unix_seconds,

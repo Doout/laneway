@@ -1,5 +1,7 @@
 //! Network-scoped administration against the existing controller database.
 mod acl;
+pub(crate) mod device_access;
+pub use device_access::DeviceAccess;
 mod devices;
 mod inventory;
 mod named;
@@ -64,6 +66,7 @@ pub enum Request {
     RevokeNode(Id, String),
     IssueNodeRecovery(Id, Result<NodeRecoveryApproval>),
     SetNodeCapabilities(Id, u64),
+    SetDeviceAccess(Id, DeviceAccess),
     ListRelays(Id, usize),
     RegisterRelay {
         net: Id,
@@ -259,6 +262,7 @@ impl Request {
             Self::DeleteGrant(id) => ("SELECT network_id FROM access_grants WHERE id=?", id),
             Self::RevokeNode(id, _)
             | Self::IssueNodeRecovery(id, _)
+            | Self::SetDeviceAccess(id, _)
             | Self::SetNodeCapabilities(id, _)
             | Self::SetNodeLocation(id, _) => ("SELECT network_id FROM nodes WHERE id=?", id),
             Self::UpdateRelay(id, ..) | Self::DisableRelay(id) => {
@@ -312,6 +316,13 @@ impl Request {
         }
         let data = match self {
             Self::Inventory(_) => inventory::read(tx, net),
+            Self::SetDeviceAccess(node, access) => {
+                ensure!(
+                    expected_epoch.is_some(),
+                    AccessError::Invalid("device access requires expected_configuration_epoch")
+                );
+                editor.device_access(node, access).map(epoch_reply)
+            }
             Self::PlanAccess(_, manifest) => editor.access_plan(manifest, false),
             Self::ApplyAccess(_, manifest) => {
                 ensure!(
@@ -520,7 +531,10 @@ impl SessionStore {
             actor.authorize(tx, permission, None)?;
             let scope = req.scope(tx)?;
             scope.conceal(actor.authorize(tx, permission, Some(scope.network)))?;
-            if matches!(req, Request::ApplyAccess(..)) {
+            if matches!(req, Request::SetDeviceAccess(..)) {
+                scope.conceal(actor.authorize(tx, "node.read", Some(scope.network)))?;
+            }
+            if matches!(req, Request::ApplyAccess(..) | Request::SetDeviceAccess(..)) {
                 scope.conceal(actor.authorize(tx, "acl.read", Some(scope.network)))?;
             }
             if matches!(req, Request::OffboardUser(..)) {

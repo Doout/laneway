@@ -169,12 +169,39 @@ Peers with cached policy can keep forwarding until they receive the change
 or their configuration lease expires. Administrator accounts are separate.
 
 `GET /networks/{network_id}/enrollment-tokens` requires `node.read`.
-It returns metadata in descending token ID order. Pass `next_after` as
+It returns metadata in descending token ID order. Consumed invitations on
+schema 20 include the enrolled `node_id` when recorded. Pass `next_after` as
 `after` to continue. Each page reflects current state. New invitations may
 appear before the cursor, so refresh from the beginning to see them.
 `POST /enrollment-tokens/{token_id}/revoke` requires `enrollment.issue`.
 It removes a pending token and records the revocation. A consumed token
 requires revoking the enrolled device instead.
+
+On schema 20, pass `"start_restricted": true` to `POST /enrollment-tokens`
+with an enabled `user_id` and no routing capabilities. The response confirms
+the flag. Redemption creates the device and its empty selection in the same
+transaction. Omitting the flag preserves owner inheritance.
+
+`GET /networks/{network_id}/access-subjects` includes `device_limits` when
+supported. Each record holds `network_id`, `node_id` and `grant_ids`. A device
+without a record follows its owner.
+
+`PUT /nodes/{node_id}/access?expected_configuration_epoch=N` replaces the
+selection for an active user-owned device. It requires `acl.manage`,
+`acl.read` and `node.read` in its network. Both body fields are required.
+
+| Request body | Effect |
+| --- | --- |
+| `{"inherit":false,"grant_ids":[]}` | Keep the device enrolled with no selected grants. |
+| `{"inherit":false,"grant_ids":["<grant_id>"]}` | Allow only selected owner or team grants, up to 256 distinct IDs. |
+| `{"inherit":true,"grant_ids":[]}` | Remove the limit and follow current and future owner grants. |
+
+The controller checks eligibility on write and evaluates the selection
+against current memberships and grants when building policy. An inactive
+selection can apply again if the same grant becomes eligible. A newly
+created grant has a different ID. A change increments the configuration
+epoch and records `node.access.set` in the audit log. Repeating an unchanged
+selection with the current epoch leaves the epoch unchanged.
 
 `POST /routes/{route_id}/reject` requires `route.manage`. Only a current
 advertisement can be rejected. A rejected advertisement cannot be approved

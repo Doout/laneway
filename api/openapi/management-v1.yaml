@@ -1574,6 +1574,37 @@ paths:
           $ref: './components.yaml#/components/responses/Epoch'
         default:
           $ref: './components.yaml#/components/responses/Error'
+  /v1/admin/nodes/{node_id}/access:
+    put:
+      operationId: setDeviceAccess
+      tags: [Nodes]
+      summary: Limit a device to a subset of its owner's grants or restore inheritance.
+      security:
+        - administratorSession: []
+          administratorCsrfCookie: []
+          administratorCsrfHeader: []
+        - rootBearer: []
+        - serviceAccessToken: []
+      parameters:
+        - name: expected_configuration_epoch
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+        - $ref: './components.yaml#/components/parameters/NodeID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './components.yaml#/components/schemas/DeviceAccessRequest'
+      responses:
+        '200':
+          $ref: './components.yaml#/components/responses/Epoch'
+        default:
+          $ref: './components.yaml#/components/responses/Error'
   /v1/admin/nodes/{node_id}/capabilities:
     put:
       operationId: setNodeCapabilities

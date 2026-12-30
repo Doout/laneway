@@ -145,7 +145,7 @@ fn source_catalog(
             &routes,
             &mut policy,
         )?;
-        visibility.add_policy(&peers, policy)?;
+        visibility.add_policy(node, &peers, policy)?;
     }
     catalog(
         tx,
@@ -159,7 +159,7 @@ fn source_catalog(
 }
 
 impl Visibility {
-    fn add_policy(&mut self, peers: &[NodePeer], policy: PolicySnapshot) -> Result<()> {
+    fn add_policy(&mut self, node: Id, peers: &[NodePeer], policy: PolicySnapshot) -> Result<()> {
         let mut by_address = HashMap::new();
         for peer in peers {
             let id = Id::from_slice(&peer.node_id)?;
@@ -178,6 +178,13 @@ impl Visibility {
             let Some(selector) = rule.selector else {
                 continue;
             };
+            if !selector
+                .source_node_ids
+                .iter()
+                .any(|source| source == node.as_bytes())
+            {
+                continue;
+            }
             self.grants.insert(Id::from_slice(&rule.rule_id)?);
             let ids = selector
                 .destination_node_ids
@@ -439,6 +446,30 @@ fn named_service_visibility_follows_the_grant() -> Result<()> {
             last: 445
         }]
     );
+    let sibling = Id::new([5; 16])?;
+    tx.execute(
+        "INSERT INTO nodes(id,network_id,user_id,name,created_at) VALUES(?,?,?,'Phone',1)",
+        (sibling.as_bytes(), net.as_bytes(), user.as_bytes()),
+    )?;
+    tx.execute(
+        "INSERT INTO overlay_addresses(id,network_id,node_id,address,prefix_length,created_at)
+        VALUES(randomblob(16),?,?,x'0a000003',32,1)",
+        (net.as_bytes(), sibling.as_bytes()),
+    )?;
+    tx.execute(
+        "INSERT INTO device_access_limits(network_id,node_id,grant_ids) VALUES(?,?,'[]')",
+        (net.as_bytes(), client.as_bytes()),
+    )?;
+    assert!(read(client)?.services.is_empty());
+    assert!(
+        read(client)?
+            .records
+            .iter()
+            .all(|r| r.node_id == client.to_string())
+    );
+    assert_eq!(read(sibling)?.services.len(), 1);
+    tx.execute("UPDATE device_access_limits SET grant_ids=(SELECT json_array(lower(hex(id))) FROM access_resource_grants)", [])?;
+    assert_eq!(read(client)?.services.len(), 1);
     tx.execute("DELETE FROM access_resource_grants", [])?;
     let revoked = read(client)?;
     assert!(revoked.services.is_empty());

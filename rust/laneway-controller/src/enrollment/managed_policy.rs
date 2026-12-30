@@ -1,5 +1,7 @@
 //! Per-user scope, computed from the same snapshot as the route and peer lists.
+mod limits;
 mod named_grants;
+pub(super) use limits::{limits_present, restrict_manual};
 
 use anyhow::{Result, ensure};
 use laneway_protocol::{
@@ -13,12 +15,14 @@ use laneway_protocol::{
 use prost::Message;
 use rusqlite::Transaction;
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 struct Grants<'a> {
     net: Id,
     user: Id,
     sources: Vec<Vec<u8>>,
+    requesting: Id,
+    limits: HashMap<Vec<u8>, HashSet<Id>>,
     peers: HashMap<&'a [u8], &'a NodePeer>,
     routes: &'a [Route],
     rules: Vec<PolicyRule>,
@@ -55,7 +59,24 @@ pub(super) fn apply(
         );
         values
     };
+    let mut limits = HashMap::new();
+    if crate::schema::supports_device_limits(tx)? {
+        let mut stmt = tx.prepare(
+            "SELECT d.node_id,d.grant_ids FROM device_access_limits d JOIN nodes n ON n.id=d.node_id
+             WHERE d.network_id=? AND n.user_id=? AND n.revoked_at IS NULL
+             AND (n.lease_expires_at IS NULL OR n.lease_expires_at>?)"
+        )?;
+        let mut rows = stmt.query((net.as_bytes(), user.as_bytes(), now))?;
+        while let Some(row) = rows.next()? {
+            limits.insert(
+                row.get(0)?,
+                crate::access_admin::device_access::decode(row.get_ref(1)?.as_str()?)?,
+            );
+        }
+    }
     let mut grants = Grants {
+        requesting: node,
+        limits,
         net,
         user,
         sources,
@@ -92,6 +113,10 @@ pub(super) fn apply(
             .then_with(|| a.rule_id.cmp(&b.rule_id))
     });
     manual_priorities(&mut policy.rules, crate::schema::is_fleet(tx)?)?;
+    ensure!(
+        grants.rules.len() + policy.rules.len() <= 4096,
+        "combined policy exceeds rule limit"
+    );
     grants.rules.append(&mut policy.rules);
     policy.rules = grants.rules;
     CompiledPolicy::compile(policy.clone(), net, policy.configuration_epoch)?;
@@ -156,7 +181,9 @@ impl Grants<'_> {
                     if !approved_exits.contains(node.as_slice()) {
                         continue;
                     }
-                    exits.insert(node.clone());
+                    if self.permits(self.requesting.as_bytes(), id) {
+                        exits.insert(node.clone());
+                    }
                     self.selector(
                         IpProtocol::Any,
                         vec![node],
@@ -183,7 +210,20 @@ impl Grants<'_> {
         }
     }
 
-    fn allow(&mut self, id: Id, selector: TrafficSelector, description: &str) -> Result<()> {
+    fn permits(&self, source: &[u8], grant: Id) -> bool {
+        self.limits
+            .get(source)
+            .is_none_or(|ids| ids.contains(&grant))
+    }
+
+    fn allow(&mut self, id: Id, mut selector: TrafficSelector, description: &str) -> Result<()> {
+        selector
+            .source_node_ids
+            .retain(|source| self.permits(source, id));
+        // Empty source selectors mean every device on the wire.
+        if selector.source_node_ids.is_empty() {
+            return Ok(());
+        }
         if selector.destination_node_ids.is_empty() || selector.destination_prefixes.is_empty() {
             return Ok(());
         }

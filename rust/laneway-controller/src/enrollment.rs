@@ -250,6 +250,17 @@ impl SessionStore {
         let inserted=tx.execute("INSERT INTO nodes(id,network_id,name,enabled_capabilities,created_at,enrollment_class,lease_expires_at,wireguard_public_key,user_id)
           VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",params![node.as_bytes(),net.as_bytes(),name,caps,now,grant.class,lease,key,grant.user])?;
         ensure!(inserted == 1, EnrollError::Conflict);
+        if crate::schema::supports_device_limits(&tx)? {
+            let restricted = tx.execute(
+                "INSERT INTO device_access_limits(node_id,network_id,grant_ids)
+                 SELECT ?,?,'[]' FROM restricted_invitations WHERE token_id=?",
+                (node.as_bytes(), net.as_bytes(), grant.id),
+            )?;
+            ensure!(
+                restricted == 0 || grant.user.is_some(),
+                EnrollError::Invalid
+            );
+        }
         let addresses = addresses::allocate(&tx, net, node, now)?;
         let generation = if caps as u64 & EXIT != 0 {
             exit::grant(&tx, net, node, lease, now)?

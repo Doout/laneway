@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { Button, Field, FormStack } from '../../components/ui'
 import { zIdentifier, zTrafficSelector, zUint64, zUnixSeconds } from '../../generated/management-v1/generated/zod.gen'
 import { useControlPlane, type ControllerInventory } from '../../lib/control-plane'
+import { grantTitle } from './DeviceAccess'
 import { ErrorMessage, aclRuleLabel, nodeState, time } from './shared'
 
 const policy = z.object({
@@ -31,7 +32,8 @@ function Decision({ label, result, inventory }: { label: string; result: z.infer
     {result.default_result && <p>No rule matched. The default policy applies.</p>}
     {result.trace.length > 0 && <ol>{result.trace.map(entry => {
       const rule = inventory.aclRules.find(item => item.rule_id === entry.rule_id)
-      return <li key={entry.rule_id}>{rule ? <Link to={`/access/${rule.rule_id}`}>{aclRuleLabel(rule)}</Link> : <code>{entry.rule_id}</code>}
+      const grant = inventory.accessGrants.find(item => item.grant_id === entry.rule_id) ?? inventory.resourceGrants.find(item => item.grant_id === entry.rule_id)
+      return <li key={entry.rule_id}>{rule ? <Link to={`/access/${rule.rule_id}`}>{aclRuleLabel(rule)}</Link> : <span title={entry.rule_id}>{grant ? grantTitle(grant, inventory).title : 'Managed access policy'}</span>}
         {' · '}{entry.action} · {entry.matched ? 'Matched' : 'Skipped'}</li>
     })}</ol>}
   </section>
@@ -39,6 +41,7 @@ function Decision({ label, result, inventory }: { label: string; result: z.infer
 
 export function AccessCheck({ inventory }: { inventory: ControllerInventory }) {
   const { request, hasPermission, captureSessionBinding, isSessionBindingCurrent } = useControlPlane()
+  const [params] = useSearchParams()
   const [result, setResult] = useState<{ snapshot: ControllerInventory; check: z.infer<typeof diagnostics>; proposed?: z.infer<typeof policy> }>()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -88,7 +91,7 @@ export function AccessCheck({ inventory }: { inventory: ControllerInventory }) {
     <p>Check policy and routing without contacting the service. Open the service from the device to verify the connection.</p>
     <FormStack onSubmit={checkAccess}>
       <fieldset disabled={pending} onChange={() => { setResult(undefined); setError('') }} className="traffic-fields">
-        <Field label="Source device"><select required name="source">
+        <Field label="Source device"><select required name="source" defaultValue={devices.find(device => device.node_id === params.get('device'))?.node_id ?? ''}>
           <option value="">Choose a device</option>
           {devices.map(node => <option key={node.node_id} value={node.node_id}>{node.name} · {node.ipv4_address ?? node.node_id}</option>)}
         </select></Field>

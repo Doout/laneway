@@ -15,6 +15,7 @@ export function OverviewPage() {
   if (!inventory || !inventory.refreshedAt || inventoryError) return <PageHeader title="Overview" description={inventoryPending ? 'Loading inventory…' : 'Inventory unavailable'} />
   if (!id) return <PageHeader title="Overview" description="Select a network to view its devices." />
   const devices = canRead ? inventory.nodes.filter(node => !nodeState(node).inactive) : []
+  const restricted = new Set(inventory.deviceLimits?.filter(item => item.grant_ids.length === 0).map(item => item.node_id))
   const routes = hasPermission('route.read', id) ? inventory.routes.filter(route => routeState(route).actionable) : []
   const pending = routes.filter(route => route.state === 'advertised')
   const expiring = hasPermission('certificate.read', id) ? inventory.certificates.filter(cert => expiresSoon(cert)) : []
@@ -31,6 +32,10 @@ export function OverviewPage() {
     <section className="attention-list">
       <h2>Needs attention</h2>
       {canRead && <FleetReports key={id} network={id} alertsOnly />}
+      {devices.filter(device => restricted.has(device.node_id)).map(device =>
+        <Link className="instance-row" to={'/nodes/' + device.node_id} key={device.node_id}>
+          <Laptop size={18} /><span><strong>{device.name}</strong><small>No grants selected · Review device access</small></span><ChevronRight size={16} />
+        </Link>)}
       {pending.length > 0 && <Link className="instance-row" to="/routes?view=review">
         <Route size={18} /><span><strong>{pending.length === 1 ? '1 route needs approval' : pending.length + ' routes need approval'}</strong></span><ChevronRight size={16} />
       </Link>}
@@ -47,7 +52,7 @@ export function OverviewPage() {
         const Icon = count || device.enabled_capabilities & subnetRouterCapability ? Server : Laptop
         return <Link key={device.node_id} className="instance-row" to={'/nodes/' + device.node_id}>
           <Icon size={18} /><span><strong>{device.name || 'Unnamed device'}</strong>
-            <small>{record?.last_seen_unix_seconds ? 'Last seen ' + time(record.last_seen_unix_seconds) : unavailable ? 'Last contact unknown' : 'No heartbeat recorded'}
+            <small>{!unavailable && record?.last_seen_unix_seconds ? 'Last seen ' + time(record.last_seen_unix_seconds) : 'Added ' + time(device.created_at_unix_seconds)}
               {count > 0 && ' · ' + count + (count === 1 ? ' approved route' : ' approved routes')}</small>
           </span><span className="row-state">{presenceLabel(record, unavailable)}</span><ChevronRight size={16} />
         </Link>

@@ -164,6 +164,18 @@ impl SessionStore {
             })
         } else {
             let mut policy = snapshot_policy::compile(&tx, net, epoch)?;
+            if super::managed_policy::limits_present(&tx, net)? {
+                let peers = super::configuration::peers(&tx, net, now)?;
+                let routes = super::configuration::routes(&tx, net, epoch, now)?;
+                super::managed_policy::restrict_manual(
+                    &tx,
+                    net,
+                    now,
+                    &peers,
+                    &routes,
+                    &mut policy,
+                )?;
+            }
             crate::gateway_overlay::apply_policy(&tx, net, &mut policy)?;
             let cfg = RelayConfiguration {
                 network_id: net.as_bytes().to_vec(),
